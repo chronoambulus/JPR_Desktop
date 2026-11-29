@@ -1140,7 +1140,8 @@ namespace JPR_Desktop
 
             OverlayBorda.Background = new SolidColorBrush(Color.FromRgb(0, 110, 161)); // #006EA1
             OverlayTexto.FontSize = 32;
-            OverlayTexto.Text = mensagem;
+            PreencherTextoAlertaComMarkdown(mensagem);
+            OverlayScroll?.ScrollToTop();
 
             TxtOverlayInput.Text = "";
             PainelAlertaInput.Visibility = Visibility.Visible;
@@ -2240,12 +2241,12 @@ namespace JPR_Desktop
         {
             
             PainelAlertaInput.Visibility = Visibility.Collapsed;
-            OverlayTexto.FontSize = 50;
             OverlayLinkTexto.Visibility = Visibility.Collapsed;
             PainelLoading.Visibility = Visibility.Collapsed;
             _alertaTask = new TaskCompletionSource<MessageBoxResult>();
 
-            OverlayTexto.Text = mensagem;
+            PreencherTextoAlertaComMarkdown(mensagem);
+            OverlayScroll?.ScrollToTop();
 
             // Analisa o texto antigo para definir a cor do painel de forma automática
             string tit = titulo.ToLower();
@@ -2277,7 +2278,60 @@ namespace JPR_Desktop
 
             return _alertaTask.Task;
         }
+        private void PreencherTextoAlertaComMarkdown(string texto)
+        {
+            OverlayTexto.Inlines.Clear();
 
+            bool textoLongo = texto.Length > 120 || texto.Contains('\n');
+            OverlayTexto.FontSize = textoLongo ? 24 : 50;
+            OverlayTexto.FontWeight = textoLongo ? FontWeights.Normal : FontWeights.Bold;
+
+            string[] linhas = texto.Replace("\r\n", "\n").Split('\n');
+
+            for (int i = 0; i < linhas.Length; i++)
+            {
+                string linha = linhas[i].Replace("`", "");
+                bool ehTitulo = false;
+
+                string linhaLimpa = linha.TrimStart();
+                if (linhaLimpa.StartsWith("### ") || linhaLimpa.StartsWith("## ") || linhaLimpa.StartsWith("# "))
+                {
+                    ehTitulo = true;
+                    linha = linhaLimpa.TrimStart('#').TrimStart();
+                }
+                else if (linhaLimpa.StartsWith("* ") || linhaLimpa.StartsWith("- "))
+                {
+                    linha = "• " + linhaLimpa.Substring(2);
+                }
+
+                // Interpreta trechos em **negrito**
+                string[] partes = System.Text.RegularExpressions.Regex.Split(linha, @"(\*\*.*?\*\*)");
+                foreach (string parte in partes)
+                {
+                    if (string.IsNullOrEmpty(parte)) continue;
+
+                    if (parte.StartsWith("**") && parte.EndsWith("**") && parte.Length > 4)
+                    {
+                        OverlayTexto.Inlines.Add(new System.Windows.Documents.Run(parte.Substring(2, parte.Length - 4))
+                        {
+                            FontWeight = FontWeights.Bold
+                        });
+                    }
+                    else
+                    {
+                        OverlayTexto.Inlines.Add(new System.Windows.Documents.Run(parte.Replace("**", ""))
+                        {
+                            FontWeight = ehTitulo ? FontWeights.Bold : OverlayTexto.FontWeight
+                        });
+                    }
+                }
+
+                if (i < linhas.Length - 1)
+                {
+                    OverlayTexto.Inlines.Add(new System.Windows.Documents.LineBreak());
+                }
+            }
+        }
         private Task<MessageBoxResult> MostrarAlertaComLink(string mensagem, string titulo, string textoLink, string urlLink)
         {
             var task = MostrarAlerta(mensagem, titulo, MessageBoxButton.OK, MessageBoxImage.Error);

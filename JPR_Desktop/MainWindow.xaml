@@ -721,12 +721,19 @@
         </Grid>
        
         <!-- OVERLAY DE ALERTAS E LOADING (Substitui o MessageBox do Windows) -->
-        <Grid x:Name="OverlayAlerta" Visibility="Collapsed" Background="#80000000" Panel.ZIndex="999" >
-            <Border x:Name="OverlayBorda" Background="#006EA1" BorderBrush="White" BorderThickness="4" Padding="50,40" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="900">
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+        <!-- OVERLAY DE ALERTAS E LOADING -->
+        <!-- OVERLAY DE ALERTAS E LOADING -->
+        <Grid x:Name="OverlayAlerta" Visibility="Collapsed" Background="#D8000000" Panel.ZIndex="999">
+            <Border x:Name="OverlayBorda" Background="#006EA1" BorderBrush="White" BorderThickness="4" Padding="45,35" Margin="40" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="920">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
                     <!-- SPINNER DE CARREGAMENTO (Oculto por padrão) -->
-                    <StackPanel x:Name="PainelLoading" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,0,0,20">
+                    <StackPanel x:Name="PainelLoading" Grid.Row="0" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,0,0,20">
                         <TextBlock Text="↻" FontSize="80" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center">
                             <TextBlock.RenderTransform>
                                 <RotateTransform x:Name="SpinnerRotation" CenterX="25" CenterY="45"/>
@@ -743,52 +750,42 @@
                         </TextBlock>
                     </StackPanel>
 
-                    <TextBlock x:Name="OverlayTexto" Text="MENSAGEM AQUI" FontSize="50" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,40"/>
-                    <!-- LINK OPCIONAL NO ALERTA (Oculto por padrão) -->
-                    <TextBlock x:Name="OverlayLinkTexto" Visibility="Collapsed" FontSize="24" FontWeight="Bold" TextAlignment="Center" Margin="0,-20,0,30">
-                        <Hyperlink x:Name="OverlayHyperlink" NavigateUri="https://matematica-ivosilveira.blogspot.com" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#FFD42A">
-                            <Run x:Name="OverlayLinkRun" Text="Clique aqui para ver o formato correto"/>
-                        </Hyperlink>
-                    </TextBlock>
+                    <!-- TEXTO COM ROLAGEM AUTOMÁTICA -->
+                    <ScrollViewer x:Name="OverlayScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="440" Margin="0,0,0,30" Padding="0,0,10,0">
+                        <TextBlock x:Name="OverlayTexto" Text="MENSAGEM AQUI" FontSize="50" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </ScrollViewer>
 
-                    <!-- PAINEL DE INPUT (Substitui a janelinha do Windows para Tema/Pack) -->
-                    <StackPanel x:Name="PainelAlertaInput" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,0,0,10">
-                        <TextBox x:Name="TxtOverlayInput" Width="620" FontSize="24" Padding="12,10" Margin="0,0,0,25" Background="White" Foreground="#333333" BorderThickness="0" KeyDown="TxtOverlayInput_KeyDown"/>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Button x:Name="BtnAlertaInputOk" Content="OK" FontSize="24" FontWeight="Bold" Background="#FFD42A" Foreground="#333333" BorderThickness="0" Padding="45,12" Margin="0,0,20,0" Cursor="Hand" Click="BtnAlertaInputOk_Click" Style="{x:Null}"/>
-                            <Button x:Name="BtnAlertaInputCancelar" Content="CANCELAR" FontSize="24" FontWeight="Bold" Background="#333333" Foreground="White" BorderThickness="0" Padding="40,12" Cursor="Hand" Click="BtnAlertaInputCancelar_Click" Style="{x:Null}"/>
+                    <!-- LINK, INPUT E BOTÕES FIXOS NA BASE -->
+                    <StackPanel Grid.Row="2" HorizontalAlignment="Center">
+
+                        <!-- LINK OPCIONAL NO ALERTA (Oculto por padrão) -->
+                        <TextBlock x:Name="OverlayLinkTexto" Visibility="Collapsed" FontSize="24" FontWeight="Bold" TextAlignment="Center" Margin="0,-10,0,25">
+                    <Hyperlink x:Name="OverlayHyperlink" NavigateUri="https://matematica-ivosilveira.blogspot.com" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#FFD42A">
+                        <Run x:Name="OverlayLinkRun" Text="Clique aqui para ver o formato correto"/>
+                    </Hyperlink>
+                        </TextBlock>
+
+                        <!-- PAINEL DE INPUT (Tema/Pack na importação) -->
+                        <StackPanel x:Name="PainelAlertaInput" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,0,0,10">
+                            <TextBox x:Name="TxtOverlayInput" Width="620" FontSize="24" Padding="12,10" Margin="0,0,0,25" Background="White" Foreground="#333333" BorderThickness="0" KeyDown="TxtOverlayInput_KeyDown"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button x:Name="BtnAlertaInputOk" Content="OK" FontSize="24" FontWeight="Bold" Background="#FFD42A" Foreground="#333333" BorderThickness="0" Padding="45,12" Margin="0,0,20,0" Cursor="Hand" Click="BtnAlertaInputOk_Click" Style="{x:Null}"/>
+                                <Button x:Name="BtnAlertaInputCancelar" Content="CANCELAR" FontSize="24" FontWeight="Bold" Background="#333333" Foreground="White" BorderThickness="0" Padding="40,12" Cursor="Hand" Click="BtnAlertaInputCancelar_Click" Style="{x:Null}"/>
+                            </StackPanel>
                         </StackPanel>
+
+                        <!-- BOTÃO CONTINUAR -->
+                        <Button x:Name="BtnAlertaContinuar" Content="CONTINUAR" FontSize="26" FontWeight="Bold" Background="#FFD42A" Foreground="#333333" BorderThickness="0" Padding="40,15" Cursor="Hand" Click="BtnFecharOverlay_Click" HorizontalAlignment="Center" Style="{x:Null}"/>
+
+                        <!-- BOTÕES SIM / NÃO / CANCELAR -->
+                        <StackPanel x:Name="PainelAlertaBotoesConfirmacao" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
+                            <Button x:Name="BtnAlertaSim" Content="SIM" FontSize="26" FontWeight="Bold" Background="#27ae60" Foreground="White" BorderThickness="0" Padding="40,15" Margin="0,0,20,0" Cursor="Hand" Click="BtnAlertaSim_Click" Style="{x:Null}"/>
+                            <Button x:Name="BtnAlertaNao" Content="NÃO" FontSize="26" FontWeight="Bold" Background="#e3262e" Foreground="White" BorderThickness="0" Padding="40,15" Cursor="Hand" Click="BtnAlertaNao_Click" Style="{x:Null}"/>
+                            <Button x:Name="BtnAlertaCancelar" Content="CANCELAR" FontSize="26" FontWeight="Bold" Background="#333333" Foreground="White" BorderThickness="0" Padding="40,15" Margin="20,0,0,0" Cursor="Hand" Click="BtnAlertaCancelar_Click" Visibility="Collapsed" Style="{x:Null}"/>
+                        </StackPanel>
+
                     </StackPanel>
-
-                    <Button x:Name="BtnAlertaContinuar" Content="CONTINUAR" FontSize="26" FontWeight="Bold" Background="#FFD42A" Foreground="#333" BorderThickness="0" Padding="40,15" Cursor="Hand" Click="BtnFecharOverlay_Click" HorizontalAlignment="Center">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border Background="{TemplateBinding Background}">
-                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
-                                </Border>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-
-                    <StackPanel x:Name="PainelAlertaBotoesConfirmacao" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
-                        <Button x:Name="BtnAlertaSim" Content="SIM" FontSize="26" FontWeight="Bold" Background="#27ae60" Foreground="White" BorderThickness="0" Padding="40,15" Margin="0,0,20,0" Cursor="Hand" Click="BtnAlertaSim_Click">
-                            <!-- Template do botão SIM... -->
-                        </Button>
-                        <Button x:Name="BtnAlertaNao" Content="NÃO" FontSize="26" FontWeight="Bold" Background="#e3262e" Foreground="White" BorderThickness="0" Padding="40,15" Cursor="Hand" Click="BtnAlertaNao_Click">
-                            <!-- Template do botão NÃO... -->
-                        </Button>
-                        <Button x:Name="BtnAlertaCancelar" Content="CANCELAR" FontSize="26" FontWeight="Bold" Background="#333333" Foreground="White" BorderThickness="0" Padding="40,15" Margin="20,0,0,0" Cursor="Hand" Click="BtnAlertaCancelar_Click" Visibility="Collapsed">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border Background="{TemplateBinding Background}">
-                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
-                                    </Border>
-                                </ControlTemplate>
-                            </Button.Template>
-                        </Button>
-                    </StackPanel>
-
-                </StackPanel>
+                </Grid>
             </Border>
         </Grid>
     </Grid>

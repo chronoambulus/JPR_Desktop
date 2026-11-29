@@ -52,3 +52,19 @@ Para desenvolvedores ou professores que desejam estudar ou adaptar o código:
 2. Clone o repositório:
    ```bash
    git clone [https://github.com/chronoambulus/JPR_Desktop.git](https://github.com/chronoambulus/JPR_Desktop.git)
+   ```
+3. Abra a solução (`JPR_Desktop_solucao.slnx`) no Visual Studio e pressione **F5** para compilar e executar.
+
+---
+
+## Autoria e Projeto Pedagógico
+
+Desenvolvido pelo **Prof. Fausto Henrique Moraes Vieira da Silva** como parte do projeto pedagógico **Matemática Ivo Silveira** (CEM Gov. Ivo Silveira).
+
+* **Site Oficial:** [matematica-ivosilveira.blogspot.com](https://matematica-ivosilveira.blogspot.com)
+
+---
+
+## Licença
+
+Este projeto está licenciado sob a **Licença MIT**. Consulte o arquivo [LICENSE](LICENSE) para mais detalhes.

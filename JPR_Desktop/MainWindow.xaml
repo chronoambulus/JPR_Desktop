@@ -1,0 +1,795 @@
+﻿<Window x:Class="JPR_Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:xctk="http://schemas.xceed.com/wpf/xaml/toolkit"
+        Title="JPR - Matemática Ivo Silveira"
+        Icon="/Midias/icone.ico"
+        Height="768" Width="1150"
+        MinHeight="600" MinWidth="900"
+        WindowStartupLocation="Manual"
+        TextElement.FontFamily="/Midias/#Philosopher"
+        TextElement.FontWeight="Bold"
+        FontFamily="/Midias/#Philosopher"
+        FontWeight="Bold">
+
+    <Window.Resources>
+        <Style x:Key="TextoTitulo" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="/Midias/#Philosopher"/>
+            <Setter Property="FontSize" Value="36"/>
+            <Setter Property="Foreground" Value="#006EA1"/>
+            <Setter Property="Margin" Value="0,0,0,20"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="CaixaFormulario" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Padding" Value="15, 18"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+            <Setter Property="Width" Value="600"/>
+            <Setter Property="BorderThickness" Value="5,0,0,0"/>
+            <Setter Property="BorderBrush" Value="#0094D9"/>
+            <Setter Property="RenderOptions.ClearTypeHint" Value="Enabled"/>
+        </Style>
+
+        <Style x:Key="SeletorCorPlano" TargetType="xctk:ColorPicker">
+            <Setter Property="ShowDropDownButton" Value="False"/>
+            <Setter Property="Width" Value="45"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ButtonStyle">
+                <Setter.Value>
+                    <Style TargetType="ToggleButton">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="BordaCor" Background="Transparent" BorderBrush="#CCCCCC" BorderThickness="1" ClipToBounds="True">
+                                        <ContentPresenter Margin="-3" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="BordaCor" Property="BorderBrush" Value="#006EA1"/>
+                                            <Setter TargetName="BordaCor" Property="BorderThickness" Value="2"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CaixaLinhaSimples" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF"/>
+            <Setter Property="Padding" Value="10,15"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="Width" Value="750"/>
+            <Setter Property="BorderThickness" Value="5,0,0,0"/>
+            <Setter Property="BorderBrush" Value="#0094D9"/>
+            <!-- Repare que AQUI NÃO TEM o DropShadowEffect -->
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <!-- Fundo com Desfoque Gaussiano -->
+        <Image Source="pack://application:,,,/JPR_Desktop;component/Midias/cemgovivosilveira.jpg" Stretch="UniformToFill">
+            <Image.Effect>
+                <BlurEffect Radius="18" KernelType="Gaussian" />
+            </Image.Effect>
+        </Image>
+        <Border Background="#4D000000" />
+
+        <!-- Grid Principal agora se estica livremente de novo -->
+        <Grid Margin="20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Banner Superior volta a esticar -->
+            <Border Grid.Row="0" Background="#4DFFFFFF" BorderBrush="#FFD42A" BorderThickness="0,0,0,4" Margin="0,0,0,15" Height="300">
+                <Image Source="pack://application:,,,/JPR_Desktop;component/Midias/banner-ivo-2.png" Stretch="Uniform" HorizontalAlignment="Center" Margin="5"/>
+            </Border>
+
+            <!-- Painel de Vidro Translúcido volta a esticar -->
+            <Border x:Name="PainelVidro" Grid.Row="1" Background="#99FFFFFF" BorderBrush="#66FFFFFF" BorderThickness="1" CornerRadius="0" >
+
+
+                <!-- AQUI ESTÁ A MÁGICA: O limitador de largura fica AQUI, segurando apenas o conteúdo! -->
+                <Grid MaxWidth="1050" HorizontalAlignment="Center">
+
+                    <!-- 1. TELA INICIAL -->
+                    <StackPanel x:Name="TelaInicial" Visibility="Visible" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <!-- O verde da IA era #27ae60 -->
+                        <!-- O vermelho é #D8261D-->
+                        <!-- Azul escuro #006EA1-->
+                        <!-- Azul claro #0094D9-->
+                        <Button Content="NOVO JOGO" Click="Nav_ParaPreJogo" Margin="0,0,0,20" Padding="40,20" FontSize="24" Foreground="White" Background="#D8261D" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                        <Button Content="CONTINUAR JOGO SALVO" Click="Nav_ParaSaves" Margin="0,0,0,20" Padding="40,20" FontSize="24" Foreground="White" Background="#006EA1" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                        <Button Content="CONFIGURAÇÕES" Click="Nav_ParaConfig" Margin="0,0,0,20" Padding="40,20" FontSize="24" Foreground="White" Background="#0094D9" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                        <Button Content="SAIR" Click="BtnSair_Click" Padding="40,20" FontSize="24" Foreground="White" Background="#333333" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                    </StackPanel>
+
+                    <!-- 2. TELA PRÉ-JOGO (Setup da Partida + Config das Equipes) -->
+                    <Grid x:Name="TelaPreJogo" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="CONFIGURAR PARTIDA" Style="{StaticResource TextoTitulo}"/>
+
+                        <!-- ScrollViewer salva o layout quando a janela é pequena -->
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,15">
+                            <StackPanel HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,15" HorizontalAlignment="Center">
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Selecione o Tema:" FontSize="16" FontWeight="Bold" Foreground="#333333" Margin="0,0,0,5"/>
+                                        <ComboBox x:Name="ComboTema" Width="300" FontSize="16" Padding="5"/>
+                                    </StackPanel>
+
+                                    <StackPanel Margin="0,0,20,0">
+                                        <TextBlock Text="Selecione o Conjunto:" FontSize="16" FontWeight="Bold" Foreground="#333333" Margin="0,0,0,5"/>
+                                        <ComboBox x:Name="ComboPack" Width="300" FontSize="16" Padding="5"/>
+                                    </StackPanel>
+
+                                    <StackPanel>
+                                        <TextBlock Text="Qtd Perguntas:" FontSize="16" FontWeight="Bold" Foreground="#333333" Margin="0,0,0,5"/>
+                                        <TextBox x:Name="TxtQuantidade" Width="100" FontSize="16" Padding="5" Text="10" TextAlignment="Center"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Campo Turma -->
+                                <Border Style="{StaticResource CaixaFormulario}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Turma:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <TextBox Grid.Column="1" x:Name="TxtTurma" Text="" FontSize="18" Padding="5" BorderBrush="#ddd" BorderThickness="1"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Equipes -->
+                                <Border Style="{StaticResource CaixaFormulario}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Equipe 1:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <TextBox Grid.Column="1" x:Name="NomeEq1" Text="Equipe 1" Margin="0,0,15,0" FontSize="18" Padding="5" BorderBrush="#ddd" BorderThickness="1"/>
+                                        <xctk:ColorPicker Grid.Column="2" x:Name="CorEq1" SelectedColor="#e3262e" Style="{StaticResource SeletorCorPlano}"/>
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource CaixaFormulario}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Equipe 2:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <TextBox Grid.Column="1" x:Name="NomeEq2" Text="Equipe 2" Margin="0,0,15,0" FontSize="18" Padding="5" BorderBrush="#ddd" BorderThickness="1"/>
+                                        <xctk:ColorPicker Grid.Column="2" x:Name="CorEq2" SelectedColor="#0094D9" Style="{StaticResource SeletorCorPlano}"/>
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource CaixaFormulario}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Equipe 3:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <TextBox Grid.Column="1" x:Name="NomeEq3" Text="Equipe 3" Margin="0,0,15,0" FontSize="18" Padding="5" BorderBrush="#ddd" BorderThickness="1"/>
+                                        <xctk:ColorPicker Grid.Column="2" x:Name="CorEq3" SelectedColor="#27ae60" Style="{StaticResource SeletorCorPlano}"/>
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource CaixaFormulario}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Equipe 4:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <TextBox Grid.Column="1" x:Name="NomeEq4" Text="Equipe 4" Margin="0,0,15,0" FontSize="18" Padding="5" BorderBrush="#ddd" BorderThickness="1"/>
+                                        <xctk:ColorPicker Grid.Column="2" x:Name="CorEq4" SelectedColor="#FFD42A" Style="{StaticResource SeletorCorPlano}"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Botões presos no rodapé, fora da rolagem -->
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
+                            <Button Content="AVANÇAR E CALIBRAR" Click="Nav_ParaCalibracao" Margin="0,0,15,0" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#006EA1" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                            <Button Content="VOLTAR" Click="Nav_ParaInicial" Margin="0,0,15,0" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#333333" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                            <Button Content="REPETIR ÚLTIMAS EQUIPES" Click="BtnRepetirEquipes_Click" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#D8261D" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 2.5 TELA DE SAVES -->
+                    <Grid Visibility="Collapsed" x:Name="TelaSaves" Margin="20,45,20,55">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Style="{StaticResource TextoTitulo}" Text="JOGOS SALVOS"/>
+
+                        <ScrollViewer Grid.Row="1" Margin="0,0,0,15" MaxWidth="900" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="PainelListaSaves"/>
+                        </ScrollViewer>
+
+                        <Button Background="#333333" BorderThickness="0" Click="Nav_ParaInicial" Content="VOLTAR" Cursor="Hand" FontSize="18" Foreground="White" Grid.Row="2" HorizontalAlignment="Center" Padding="30,15" Style="{x:Null}"/>
+                    </Grid>
+
+                    <!-- 3. TELA CALIBRAÇÃO -->
+                    <Grid x:Name="TelaCalibracao" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Button Grid.Row="0" Click="Nav_ParaInicial" HorizontalAlignment="Left" Margin="10,10,0,0" Padding="10,5" FontSize="16" Foreground="#99333333" Background="Transparent" BorderThickness="0" Cursor="Hand">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Foreground" Value="#006EA1"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconeVoltar}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="Voltar" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <TextBlock x:Name="TextoInstrucao" Grid.Row="1" Text="Aperte o botão gigante da EQUIPE 1" Style="{StaticResource TextoTitulo}" FontSize="42" VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- 4. TELA JOGO (Partida) -->
+                    <Grid Visibility="Collapsed" x:Name="TelaJogo">
+                        <!-- ScrollViewer adicionado aqui para garantir a rolagem -->
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Barra Superior: Voltar e PLACAR -->
+                                <Grid Grid.Row="0" Margin="10,10,10,0">
+                                    <!-- Define colunas: A primeira é exata para o botão, a segunda pega o resto do espaço -->
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Button Background="Transparent" BorderThickness="0" Click="Nav_ParaInicial" Cursor="Hand" FontSize="16" Foreground="#99333333" Grid.Column="0" HorizontalAlignment="Left" Padding="10,5" VerticalAlignment="Top">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="{StaticResource IconeVoltar}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Voltar" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+
+                                    <!-- WrapPanel garante que, se os nomes forem gigantes, os placares descem para a linha de baixo sem quebrar a tela -->
+                                    <WrapPanel Grid.Column="1" HorizontalAlignment="Right" Margin="15,0,0,0" VerticalAlignment="Top">
+                                        <Border Background="#e3262e" CornerRadius="5" Margin="0,0,5,5" Padding="15,5">
+                                            <TextBlock FontSize="18" FontWeight="Bold" Foreground="White" Text="Eq1: 0" x:Name="PlacarEq1"/>
+                                        </Border>
+                                        <Border Background="#0094D9" CornerRadius="5" Margin="0,0,5,5" Padding="15,5">
+                                            <TextBlock FontSize="18" FontWeight="Bold" Foreground="White" Text="Eq2: 0" x:Name="PlacarEq2"/>
+                                        </Border>
+                                        <Border Background="#27ae60" CornerRadius="5" Margin="0,0,5,5" Padding="15,5">
+                                            <TextBlock FontSize="18" FontWeight="Bold" Foreground="White" Text="Eq3: 0" x:Name="PlacarEq3"/>
+                                        </Border>
+                                        <Border Background="#FFD42A" CornerRadius="5" Margin="0,0,0,5" Padding="15,5">
+                                            <TextBlock FontSize="18" FontWeight="Bold" Foreground="#333" Text="Eq4: 0" x:Name="PlacarEq4"/>
+                                        </Border>
+                                    </WrapPanel>
+                                </Grid>
+
+                                <!-- Letreiro Gigante (PREPARE-SE / 3 2 1 JÁ) -->
+                                <TextBlock x:Name="TextoPrincipal" Grid.Row="1" Text="PREPARE-SE" FontFamily="/Midias/#Philosopher" FontWeight="Bold" FontSize="120" TextAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="20,0" Foreground="#333333">
+                                    <TextBlock.Effect>
+                                        <DropShadowEffect Color="White" BlurRadius="15" Opacity="1" Direction="0" ShadowDepth="0"/>
+                                    </TextBlock.Effect>
+                                </TextBlock>
+
+                                <!-- Vinheta de Transição (Oculta por padrão) -->
+                                <StackPanel x:Name="PainelVinheta" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <TextBlock Text="PRÓXIMA" FontSize="45" Foreground="#006EA1" HorizontalAlignment="Center" Margin="0,0,0,-15"/>
+                                    <TextBlock x:Name="TxtVinhetaNumero" Text="Pergunta 1" FontSize="130" Foreground="#333333" HorizontalAlignment="Center">
+                                        <TextBlock.Effect>
+                                            <DropShadowEffect Color="White" BlurRadius="15" Opacity="1" Direction="0" ShadowDepth="0"/>
+                                        </TextBlock.Effect>
+                                    </TextBlock>
+                                </StackPanel>
+
+                                <!-- Painel da Pergunta (Oculto até apertar Espaço) -->
+                                <StackPanel Grid.Row="1" Margin="20" VerticalAlignment="Center" Visibility="Collapsed" x:Name="PainelPergunta">
+
+                                    <!-- NOVO: Contador da Pergunta na Rodada -->
+                                    <TextBlock FontSize="22" FontWeight="Bold" Foreground="#006EA1" HorizontalAlignment="Center" Margin="0,0,0,10" Text="Pergunta 1 de X" x:Name="TxtContadorPergunta"/>
+
+                                    <TextBlock FontFamily="/Midias/#Philosopher" FontSize="30" FontWeight="Bold" Foreground="#333333" Margin="0,0,0,30" Text="Enunciado da pergunta vai aqui" TextAlignment="Center" TextWrapping="Wrap" x:Name="TxtEnunciado">
+                                        <TextBlock.Effect>
+                                            <DropShadowEffect BlurRadius="2" Color="Black" Opacity="0.1" ShadowDepth="1"/>
+                                        </TextBlock.Effect>
+                                    </TextBlock>
+
+                                    <!-- Container âncora que garante a centralização absoluta -->
+                                    <Border HorizontalAlignment="Center" Width="950" Margin="0,20,0,0">
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <!-- Divide os 950px perfeitamente ao meio (475px para cada lado) -->
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+
+                                            <!-- Alternativa A -->
+                                            <Button Grid.Row="0" Grid.Column="0" Background="White" BorderBrush="#0094D9" BorderThickness="2" Click="BtnAlternativa_Click" Cursor="Hand" Focusable="False" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Margin="0,0,10,10" Padding="20,15" Visibility="Hidden" x:Name="BtnAlt1">
+                                                <TextBlock FontSize="22" Text="A) " TextWrapping="Wrap" x:Name="TxtAlt1"/>
+                                            </Button>
+
+                                            <!-- Alternativa B -->
+                                            <Button Grid.Row="0" Grid.Column="1" Background="White" BorderBrush="#0094D9" BorderThickness="2" Click="BtnAlternativa_Click" Cursor="Hand" Focusable="False" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Margin="10,0,0,10" Padding="20,15" Visibility="Hidden" x:Name="BtnAlt2">
+                                                <TextBlock FontSize="22" Text="B) " TextWrapping="Wrap" x:Name="TxtAlt2"/>
+                                            </Button>
+
+                                            <!-- Alternativa C -->
+                                            <Button Grid.Row="1" Grid.Column="0" Background="White" BorderBrush="#0094D9" BorderThickness="2" Click="BtnAlternativa_Click" Cursor="Hand" Focusable="False" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Margin="0,10,10,0" Padding="20,15" Visibility="Hidden" x:Name="BtnAlt3">
+                                                <TextBlock FontSize="22" Text="C) " TextWrapping="Wrap" x:Name="TxtAlt3"/>
+                                            </Button>
+
+                                            <!-- Alternativa D -->
+                                            <Button Grid.Row="1" Grid.Column="1" Background="White" BorderBrush="#0094D9" BorderThickness="2" Click="BtnAlternativa_Click" Cursor="Hand" Focusable="False" HorizontalContentAlignment="Left" HorizontalAlignment="Stretch" Margin="10,10,0,0" Padding="20,15" Visibility="Hidden" x:Name="BtnAlt4">
+                                                <TextBlock FontSize="22" Text="D) " TextWrapping="Wrap" x:Name="TxtAlt4"/>
+                                            </Button>
+                                        </Grid>
+
+                                    </Border>
+                                </StackPanel>
+                                <Border Grid.Row="2" Background="#F2FFFFFF" BorderBrush="#FFD42A" BorderThickness="2" CornerRadius="30" Padding="25,12" Margin="0,0,0,30" HorizontalAlignment="Center">
+                                    <TextBlock x:Name="TextoInstrucaoJogo" FontSize="26" Foreground="#006EA1" FontWeight="Bold">
+                                Pressione <Run Background="#0094D9" Foreground="White"> ESPAÇO </Run> para liberar
+                                    </TextBlock>
+                                </Border>
+                            </Grid>
+                        </ScrollViewer>
+                            
+                     </Grid>
+
+
+                    <!-- 5. TELA CONFIGURAÇÕES -->
+                    <Grid x:Name="TelaConfig" Visibility="Collapsed" Margin="20, 45, 20, 55">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="CONFIGURAÇÕES GERAIS" Style="{StaticResource TextoTitulo}"/>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,15">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="10,0">
+                                <Button Content="IMPORTAR PERGUNTAS (.TXT)" Click="BtnImportar_Click" Margin="0,0,0,20" Padding="20,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#D8261D" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                                <Button Content="GERENCIAR BANCO DE QUESTÕES" Click="Nav_ParaGerenciador" Margin="0,0,0,20" Padding="20,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#006EA1" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                                <Button Content="GERENCIAR ÁUDIOS" Click="Nav_ParaAudios" Margin="0,0,0,20" Padding="20,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#0094D9" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+
+                                <!-- OPÇÃO DE TELA CHEIA (Mantendo as suas cores) -->
+                                <Border Background="#0094D9" BorderBrush="#006EA1" BorderThickness="5,0,0,0" Padding="20,15" Margin="0,0,0,20">
+                                    <CheckBox x:Name="CheckTelaCheia" Content="EXIBIR EM TELA CHEIA" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" VerticalContentAlignment="Center" Cursor="Hand" Checked="CheckTelaCheia_Changed" Unchecked="CheckTelaCheia_Changed"/>
+                                </Border>
+                                <Button Content="SOBRE O SOFTWARE" Click="Nav_ParaSobre" Margin="0,0,0,0" Padding="20,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#0094D9" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                            </StackPanel>
+                            
+                        </ScrollViewer>
+                        
+                        <Button Grid.Row="2" Content="VOLTAR" Click="Nav_ParaInicial" HorizontalAlignment="Center" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#333333" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                    </Grid>
+
+                    <!-- 6. TELA DE REVISÃO (IMPORTAÇÃO) -->
+                    <Grid x:Name="TelaRevisao" Visibility="Collapsed" Margin="20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="REVISÃO DE TEMAS" Style="{StaticResource TextoTitulo}"/>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,15" MaxWidth="900">
+                            <StackPanel x:Name="PainelListaRevisao"/>
+                        </ScrollViewer>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Content="CANCELAR" Click="Nav_ParaConfig" Margin="0,0,15,0" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#e3262e" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                            <Button Content="SALVAR NO BANCO" Click="BtnSalvarRevisao_Click" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#27ae60" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 7. TELA GERENCIADOR DO BANCO -->
+                    <Grid x:Name="TelaGerenciador" Visibility="Collapsed" Margin="20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="GERENCIAR QUESTÕES" Style="{StaticResource TextoTitulo}"/>
+
+                        <StackPanel Grid.Row="1" Margin="0,0,0,15">
+                            <!-- Linha 1: Filtro por Tema ou Pack -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
+                                <TextBlock Text="Filtrar por:" VerticalAlignment="Center" FontSize="16" FontWeight="Bold" Margin="0,0,10,0"/>
+                                <ComboBox x:Name="ComboTipoFiltro" Width="150" FontSize="16" Margin="0,0,15,0" SelectionChanged="ComboTipoFiltro_SelectionChanged">
+                                    <ComboBoxItem Content="Tema" IsSelected="True"/>
+                                    <ComboBoxItem Content="Pack (Conjunto)"/>
+                                </ComboBox>
+
+                                <ComboBox x:Name="ComboValorFiltro" Width="300" FontSize="16" Margin="0,0,15,0"/>
+
+                                <Button Content="BUSCAR" Click="BtnBuscarGerenciador_Click" Padding="20,10" FontSize="16" FontWeight="Bold" Foreground="White" Background="#006EA1" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                                <Button x:Name="BtnExcluirPack" Click="BtnExcluirPack_Click" Margin="10,0,0,0" Padding="15,10" FontSize="16" FontWeight="Bold" Foreground="White" Background="#D8261D" BorderThickness="0" Cursor="Hand" Visibility="Collapsed" Style="{x:Null}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="{StaticResource IconeLixeira}" Fill="White" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <TextBlock Text="EXCLUIR PACK" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+
+                            <!-- Linha 2: Barra de Pesquisa por Palavra -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock Text="Pesquisar palavra:" VerticalAlignment="Center" FontSize="16" FontWeight="Bold" Margin="0,0,10,0"/>
+                                <TextBox x:Name="TxtPesquisaGerenciador" Width="360" FontSize="16" Padding="8,6" Margin="0,0,10,0" VerticalContentAlignment="Center" TextChanged="TxtPesquisaGerenciador_TextChanged" KeyDown="TxtPesquisaGerenciador_KeyDown"/>
+                                <Button Content="PESQUISAR EM TUDO" Click="BtnPesquisarBanco_Click" Padding="15,8" FontSize="15" FontWeight="Bold" Foreground="White" Background="#0094D9" BorderThickness="0" Cursor="Hand" Margin="0,0,8,0" Style="{x:Null}"/>
+                                <Button Content="LIMPAR" Click="BtnLimparPesquisa_Click" Padding="15,8" FontSize="15" FontWeight="Bold" Foreground="White" Background="#333333" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <ScrollViewer Grid.Row="2" x:Name="ScrollGerenciador" VerticalScrollBarVisibility="Auto" Margin="0,0,0,15" MaxWidth="900">
+                            <StackPanel x:Name="PainelListaEdicao"/>
+                        </ScrollViewer>
+
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button Content="VOLTAR" Click="Nav_ParaConfig" Margin="0,0,15,0" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#333333" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                            <Button Content="SALVAR ALTERAÇÕES" Click="BtnSalvarEdicoes_Click" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#0094D9" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                        </StackPanel>
+                    </Grid>
+                    <!-- 8. TELA GERENCIAR ÁUDIOS -->
+                    <Grid x:Name="TelaAudios" Visibility="Collapsed" Margin="20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="GERENCIAR ÁUDIOS" FontFamily="/Midias/#Philosopher" FontSize="36" Foreground="#006EA1" Margin="0,0,0,20" TextAlignment="Center" FontWeight="Bold"/>
+
+                        <!-- CONTROLES DE VOLUME INDEPENDENTES -->
+                        <StackPanel Grid.Row="1" Margin="0,0,0,25" HorizontalAlignment="Center">
+                            <!-- Volume Efeitos Sonoros -->
+                            <TextBlock x:Name="TxtValorVolume" Text="Volume dos Efeitos Sonoros: 100" FontSize="18" FontWeight="Bold" Foreground="#333" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                            <Slider x:Name="SliderVolume" Width="300" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" Cursor="Hand" ValueChanged="SliderVolume_ValueChanged" Thumb.DragCompleted="SliderVolume_DragCompleted"/>
+                            <!-- Volume BGM (Música de Fundo) -->
+                            <TextBlock x:Name="TxtValorVolumeBGM" Text="Volume da Música (BGM): 100" FontSize="18" FontWeight="Bold" Foreground="#333" HorizontalAlignment="Center" Margin="0,20,0,10"/>
+                            <Slider x:Name="SliderVolumeBGM" Width="300" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" Cursor="Hand" ValueChanged="SliderVolumeBGM_ValueChanged"/>
+                        </StackPanel>
+
+                        <!-- LISTA DE MOMENTOS SONOROS E MÚSICAS -->
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,0,0,15" MaxWidth="900">
+                            <StackPanel HorizontalAlignment="Center">
+
+                                <!-- MÚSICAS DE FUNDO (BGM) -->
+                                <TextBlock Text="Músicas de Fundo (BGM)" FontSize="22" FontWeight="Bold" Foreground="#333" Margin="0,0,0,10" HorizontalAlignment="Center"/>
+
+                                <!-- BGM: Tela Inicial -->
+                                <Border Style="{StaticResource CaixaLinhaSimples}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Tela Inicial / Menus:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <ComboBox Grid.Column="1" x:Name="ComboAudioBGMIntro" FontSize="16" Padding="5" Margin="0,0,15,0" SelectionChanged="ComboAudio_SelectionChanged" Tag="BGM\intro"/>
+                                        <Button Grid.Column="2" Content="🗑" Width="40" Height="40" FontSize="20" Background="#e3262e" Foreground="White" BorderThickness="0" Cursor="Hand" Click="BtnExcluirAudio_Click" Tag="ComboAudioBGMIntro" ToolTip="Excluir áudio selecionado"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- BGM: Durante a Partida -->
+                                <Border Style="{StaticResource CaixaLinhaSimples}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Durante as Partidas:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <ComboBox Grid.Column="1" x:Name="ComboAudioBGMPerguntas" FontSize="16" Padding="5" Margin="0,0,15,0" SelectionChanged="ComboAudio_SelectionChanged" Tag="BGM\bgm-perguntas"/>
+                                        <Button Grid.Column="2" Content="🗑" Width="40" Height="40" FontSize="20" Background="#e3262e" Foreground="White" BorderThickness="0" Cursor="Hand" Click="BtnExcluirAudio_Click" Tag="ComboAudioBGMPerguntas" ToolTip="Excluir áudio selecionado"/>
+                                    </Grid>
+                                </Border>
+
+                                <TextBlock Text="Efeitos Sonoros" FontSize="22" FontWeight="Bold" Foreground="#333" Margin="0,20,0,10" HorizontalAlignment="Center"/>
+
+                                <!-- Momento 1: Tela PREPARE-SE -->
+                                <Border Style="{StaticResource CaixaLinhaSimples}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Tela 'PREPARE-SE':" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <ComboBox Grid.Column="1" x:Name="ComboAudioRoundStart" FontSize="16" Padding="5" Margin="0,0,15,0" SelectionChanged="ComboAudio_SelectionChanged" Tag="roundstart"/>
+                                        <Button Grid.Column="2" Content="🗑" Width="40" Height="40" FontSize="20" Background="#e3262e" Foreground="White" BorderThickness="0" Cursor="Hand" Click="BtnExcluirAudio_Click" Tag="ComboAudioRoundStart" ToolTip="Excluir áudio selecionado"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Momento 2: Contagem 3, 2, 1 -->
+                                <Border Style="{StaticResource CaixaLinhaSimples}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Contagem 3, 2, 1:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <ComboBox Grid.Column="1" x:Name="ComboAudioBip" FontSize="16" Padding="5" Margin="0,0,15,0" SelectionChanged="ComboAudio_SelectionChanged" Tag="bip"/>
+                                        <Button Grid.Column="2" Content="🗑" Width="40" Height="40" FontSize="20" Background="#e3262e" Foreground="White" BorderThickness="0" Cursor="Hand" Click="BtnExcluirAudio_Click" Tag="ComboAudioBip" ToolTip="Excluir áudio selecionado"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Momento 3: Tela JÁ! -->
+                                <Border Style="{StaticResource CaixaLinhaSimples}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Tela 'JÁ!':" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <ComboBox Grid.Column="1" x:Name="ComboAudioFa" FontSize="16" Padding="5" Margin="0,0,15,0" SelectionChanged="ComboAudio_SelectionChanged" Tag="fa"/>
+                                        <Button Grid.Column="2" Content="🗑" Width="40" Height="40" FontSize="20" Background="#e3262e" Foreground="White" BorderThickness="0" Cursor="Hand" Click="BtnExcluirAudio_Click" Tag="ComboAudioFa" ToolTip="Excluir áudio selecionado"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Momento 4: Exibição da Pergunta -->
+                                <Border Style="{StaticResource CaixaLinhaSimples}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Exibir Pergunta:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <ComboBox Grid.Column="1" x:Name="ComboAudioMilho" FontSize="16" Padding="5" Margin="0,0,15,0" SelectionChanged="ComboAudio_SelectionChanged" Tag="milho"/>
+                                        <Button Grid.Column="2" Content="🗑" Width="40" Height="40" FontSize="20" Background="#e3262e" Foreground="White" BorderThickness="0" Cursor="Hand" Click="BtnExcluirAudio_Click" Tag="ComboAudioMilho" ToolTip="Excluir áudio selecionado"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Momento 5: Resposta Correta -->
+                                <Border Style="{StaticResource CaixaLinhaSimples}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Resposta Correta:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <ComboBox Grid.Column="1" x:Name="ComboAudioCorrect" FontSize="16" Padding="5" Margin="0,0,15,0" SelectionChanged="ComboAudio_SelectionChanged" Tag="correct"/>
+                                        <Button Grid.Column="2" Content="🗑" Width="40" Height="40" FontSize="20" Background="#e3262e" Foreground="White" BorderThickness="0" Cursor="Hand" Click="BtnExcluirAudio_Click" Tag="ComboAudioCorrect" ToolTip="Excluir áudio selecionado"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Momento 6: Resposta Errada -->
+                                <Border Style="{StaticResource CaixaLinhaSimples}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Resposta Errada:" FontWeight="Bold" Foreground="#006EA1" VerticalAlignment="Center" FontSize="18"/>
+                                        <ComboBox Grid.Column="1" x:Name="ComboAudioBuzzer" FontSize="16" Padding="5" Margin="0,0,15,0" SelectionChanged="ComboAudio_SelectionChanged" Tag="buzzer"/>
+                                        <Button Grid.Column="2" Content="🗑" Width="40" Height="40" FontSize="20" Background="#e3262e" Foreground="White" BorderThickness="0" Cursor="Hand" Click="BtnExcluirAudio_Click" Tag="ComboAudioBuzzer" ToolTip="Excluir áudio selecionado"/>
+                                    </Grid>
+                                </Border>
+
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <Button Grid.Row="3" Content="VOLTAR" Click="Nav_ParaConfig" HorizontalAlignment="Center" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#333333" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                    </Grid>
+                    <!-- 9. TELA SOBRE -->
+                    <Grid x:Name="TelaSobre" Visibility="Collapsed" Margin="20,45,20,55">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="SOBRE O JPR" FontFamily="/Midias/#Philosopher" FontSize="36" Foreground="#006EA1" Margin="0,0,0,20" TextAlignment="Center" FontWeight="Bold"/>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,15" MaxWidth="800">
+                            <StackPanel HorizontalAlignment="Center" Width="700" Margin="10,0">
+
+                                <!-- Bloco 1: Identificação e Versão -->
+                                <Border Background="#FFFFFF" BorderBrush="#0094D9" BorderThickness="5,0,0,0" Padding="20" Margin="0,0,0,15">
+                                    <StackPanel>
+                                        <TextBlock Text="JPR Desktop — Jogo de Perguntas e Respostas" FontSize="22" FontWeight="Bold" Foreground="#006EA1" Margin="0,0,0,5"/>
+                                        <TextBlock x:Name="TxtVersaoSobre" Text="Versão 1.0.0" FontSize="16" Foreground="#555555" Margin="0,0,0,10"/>
+                                        <TextBlock Text="Software educacional desenvolvido para dinâmicas de perguntas e respostas em sala de aula, com suporte a múltiplos dispositivos de resposta, banco de questões local, salvamento de partidas e personalização de áudios." FontSize="16" FontWeight="Normal" Foreground="#333333" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Bloco 2: Autoria e Links Oficiais -->
+                                <Border Background="#FFFFFF" BorderBrush="#0094D9" BorderThickness="5,0,0,0" Padding="20" Margin="0,0,0,15">
+                                    <StackPanel>
+                                        <TextBlock Text="Desenvolvimento e Links Oficiais" FontSize="20" FontWeight="Bold" Foreground="#006EA1" Margin="0,0,0,8"/>
+                                        <TextBlock Text="Desenvolvido por: Prof. Fausto Henrique Moraes Vieira da Silva" FontSize="16" FontWeight="Normal" Foreground="#333333" Margin="0,0,0,4"/>
+                                        <TextBlock Text="Projeto pedagógico — Matemática (CEM Gov. Ivo Silveira)" FontSize="16" FontWeight="Normal" Foreground="#333333" Margin="0,0,0,10"/>
+
+                                        <TextBlock FontSize="16" FontWeight="Normal" Foreground="#333333" Margin="0,0,0,6">
+                                            <Run Text="Site Oficial: "/>
+                                            <Hyperlink NavigateUri="https://matematica-ivosilveira.blogspot.com" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#006EA1">
+                                                matematica-ivosilveira.blogspot.com
+                                            </Hyperlink>
+                                        </TextBlock>
+
+                                        <TextBlock FontSize="16" FontWeight="Normal" Foreground="#333333">
+                                            <Run Text="Aplicativo Android: "/>
+                                            <Hyperlink NavigateUri="https://play.google.com/store/apps/details?id=com.matematica.ivosilveira" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#27ae60">
+                                                Baixar Matemática Ivo Silveira na Google Play Store
+                                            </Hyperlink>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Bloco 3: Tecnologias / Recursos -->
+                                <Border Background="#FFFFFF" BorderBrush="#0094D9" BorderThickness="5,0,0,0" Padding="20" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Informações Técnicas" FontSize="20" FontWeight="Bold" Foreground="#006EA1" Margin="0,0,0,8"/>
+                                        <TextBlock Text="• Plataforma: Windows (.NET 10 / WPF)" FontSize="15" FontWeight="Normal" Foreground="#333333" Margin="0,0,0,4"/>
+                                        <TextBlock Text="• Banco de Dados: SQLite (armazenamento 100% local)" FontSize="15" FontWeight="Normal" Foreground="#333333" Margin="0,0,0,4"/>
+                                        <TextBlock Text="• Captura de Hardware: RawInput.Sharp" FontSize="15" FontWeight="Normal" Foreground="#333333"/>
+                                    </StackPanel>
+                                </Border>
+
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button x:Name="BtnVerificarAtualizacoes" Content="VERIFICAR ATUALIZAÇÕES" Click="BtnVerificarAtualizacoes_Click" Margin="0,0,15,0" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#006EA1" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                            <Button Content="VOLTAR" Click="Nav_ParaConfig" Padding="30,15" FontSize="18" FontWeight="Bold" Foreground="White" Background="#333333" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                        </StackPanel>
+                    </Grid>
+
+                </Grid>
+            </Border>
+            <!-- BOTÃO FLUTUANTE DO PAINEL DO APRESENTADOR (alinhado ao canto superior direito do PainelVidro) -->
+            <Button x:Name="BtnPainelApresentador"
+                Grid.Row="1"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Margin="12,0,0,12"
+                Padding="14,8"
+                FontSize="14"
+                FontWeight="Bold"
+                Foreground="White"
+                Background="#CC333333"
+                BorderBrush="#FFD42A"
+                BorderThickness="2"
+                Cursor="Hand"
+                Focusable="False"
+                Panel.ZIndex="900"
+                Style="{x:Null}"
+                PreviewMouseLeftButtonDown="BtnPainel_PreviewMouseLeftButtonDown"
+                PreviewMouseMove="BtnPainel_PreviewMouseMove"
+                PreviewMouseLeftButtonUp="BtnPainel_PreviewMouseLeftButtonUp">
+                <Button.RenderTransform>
+                    <TranslateTransform x:Name="TransformBtnPainel" X="0" Y="0"/>
+                </Button.RenderTransform>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Data="{StaticResource IconePainel}" Fill="#FFD42A" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                    <TextBlock Text="PAINEL" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+       
+        <!-- OVERLAY DE ALERTAS E LOADING (Substitui o MessageBox do Windows) -->
+        <Grid x:Name="OverlayAlerta" Visibility="Collapsed" Background="#80000000" Panel.ZIndex="999" >
+            <Border x:Name="OverlayBorda" Background="#006EA1" BorderBrush="White" BorderThickness="4" Padding="50,40" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="900">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+
+                    <!-- SPINNER DE CARREGAMENTO (Oculto por padrão) -->
+                    <StackPanel x:Name="PainelLoading" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,0,0,20">
+                        <TextBlock Text="↻" FontSize="80" Foreground="White" FontWeight="Bold" HorizontalAlignment="Center">
+                            <TextBlock.RenderTransform>
+                                <RotateTransform x:Name="SpinnerRotation" CenterX="25" CenterY="45"/>
+                            </TextBlock.RenderTransform>
+                            <TextBlock.Triggers>
+                                <EventTrigger RoutedEvent="Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="SpinnerRotation" Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:1.5" RepeatBehavior="Forever"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </TextBlock.Triggers>
+                        </TextBlock>
+                    </StackPanel>
+
+                    <TextBlock x:Name="OverlayTexto" Text="MENSAGEM AQUI" FontSize="50" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,40"/>
+                    <!-- LINK OPCIONAL NO ALERTA (Oculto por padrão) -->
+                    <TextBlock x:Name="OverlayLinkTexto" Visibility="Collapsed" FontSize="24" FontWeight="Bold" TextAlignment="Center" Margin="0,-20,0,30">
+                        <Hyperlink x:Name="OverlayHyperlink" NavigateUri="https://matematica-ivosilveira.blogspot.com" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#FFD42A">
+                            <Run x:Name="OverlayLinkRun" Text="Clique aqui para ver o formato correto"/>
+                        </Hyperlink>
+                    </TextBlock>
+
+                    <!-- PAINEL DE INPUT (Substitui a janelinha do Windows para Tema/Pack) -->
+                    <StackPanel x:Name="PainelAlertaInput" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,0,0,10">
+                        <TextBox x:Name="TxtOverlayInput" Width="620" FontSize="24" Padding="12,10" Margin="0,0,0,25" Background="White" Foreground="#333333" BorderThickness="0" KeyDown="TxtOverlayInput_KeyDown"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button x:Name="BtnAlertaInputOk" Content="OK" FontSize="24" FontWeight="Bold" Background="#FFD42A" Foreground="#333333" BorderThickness="0" Padding="45,12" Margin="0,0,20,0" Cursor="Hand" Click="BtnAlertaInputOk_Click" Style="{x:Null}"/>
+                            <Button x:Name="BtnAlertaInputCancelar" Content="CANCELAR" FontSize="24" FontWeight="Bold" Background="#333333" Foreground="White" BorderThickness="0" Padding="40,12" Cursor="Hand" Click="BtnAlertaInputCancelar_Click" Style="{x:Null}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Button x:Name="BtnAlertaContinuar" Content="CONTINUAR" FontSize="26" FontWeight="Bold" Background="#FFD42A" Foreground="#333" BorderThickness="0" Padding="40,15" Cursor="Hand" Click="BtnFecharOverlay_Click" HorizontalAlignment="Center">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{TemplateBinding Background}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+
+                    <StackPanel x:Name="PainelAlertaBotoesConfirmacao" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
+                        <Button x:Name="BtnAlertaSim" Content="SIM" FontSize="26" FontWeight="Bold" Background="#27ae60" Foreground="White" BorderThickness="0" Padding="40,15" Margin="0,0,20,0" Cursor="Hand" Click="BtnAlertaSim_Click">
+                            <!-- Template do botão SIM... -->
+                        </Button>
+                        <Button x:Name="BtnAlertaNao" Content="NÃO" FontSize="26" FontWeight="Bold" Background="#e3262e" Foreground="White" BorderThickness="0" Padding="40,15" Cursor="Hand" Click="BtnAlertaNao_Click">
+                            <!-- Template do botão NÃO... -->
+                        </Button>
+                        <Button x:Name="BtnAlertaCancelar" Content="CANCELAR" FontSize="26" FontWeight="Bold" Background="#333333" Foreground="White" BorderThickness="0" Padding="40,15" Margin="20,0,0,0" Cursor="Hand" Click="BtnAlertaCancelar_Click" Visibility="Collapsed">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="{TemplateBinding Background}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </StackPanel>
+
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

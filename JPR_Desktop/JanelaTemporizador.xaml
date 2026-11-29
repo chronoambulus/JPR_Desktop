@@ -1,0 +1,63 @@
+﻿<Window x:Class="JPR_Desktop.JanelaTemporizador"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Temporizador"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight"
+        Topmost="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#F5F5F5"
+        TextElement.FontFamily="/Midias/#Philosopher"
+        TextElement.FontWeight="Bold"
+        RenderOptions.ClearTypeHint="Enabled">
+
+    <Border BorderBrush="#006EA1" BorderThickness="3">
+        <StackPanel Width="340">
+            <!-- Barra de título arrastável -->
+            <Grid Background="#006EA1" MouseLeftButtonDown="BarraTitulo_MouseLeftButtonDown" Cursor="SizeAll">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,8">
+                    <Path Data="{StaticResource IconeTemporizador}" Fill="White" Width="17" Height="17" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="TEMPORIZADOR" Foreground="White" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="✕" Click="BtnFechar_Click" Background="#D8261D" Foreground="White" BorderThickness="0" Width="36" Height="34" FontSize="15" Cursor="Hand" Style="{x:Null}"/>
+            </Grid>
+
+            <!-- Display do Relógio -->
+            <Border Background="White" Margin="15,15,15,10" Padding="10,12" BorderBrush="#DDDDDD" BorderThickness="1">
+                <TextBlock x:Name="TxtTempo" Text="01:00" FontSize="68" Foreground="#006EA1" TextAlignment="Center"/>
+            </Border>
+
+            <!-- Pré-programados -->
+            <UniformGrid Columns="4" Margin="15,0,15,10">
+                <Button Content="30s" Tag="30" Click="BtnPreset_Click" Background="#0094D9" Foreground="White" BorderThickness="0" Padding="0,8" Margin="0,0,4,0" FontSize="14" Cursor="Hand" Style="{x:Null}"/>
+                <Button Content="1 min" Tag="60" Click="BtnPreset_Click" Background="#0094D9" Foreground="White" BorderThickness="0" Padding="0,8" Margin="2,0,2,0" FontSize="14" Cursor="Hand" Style="{x:Null}"/>
+                <Button Content="2 min" Tag="120" Click="BtnPreset_Click" Background="#0094D9" Foreground="White" BorderThickness="0" Padding="0,8" Margin="2,0,2,0" FontSize="14" Cursor="Hand" Style="{x:Null}"/>
+                <Button Content="3 min" Tag="180" Click="BtnPreset_Click" Background="#0094D9" Foreground="White" BorderThickness="0" Padding="0,8" Margin="4,0,0,0" FontSize="14" Cursor="Hand" Style="{x:Null}"/>
+            </UniformGrid>
+
+            <!-- Edição manual de Minutos e Segundos -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="15,0,15,12">
+                <TextBlock Text="Min:" VerticalAlignment="Center" FontSize="14" Foreground="#333333" Margin="0,0,5,0"/>
+                <TextBox x:Name="TxtMinutos" Text="01" Width="46" FontSize="16" TextAlignment="Center" Padding="3" Margin="0,0,12,0" MaxLength="2" PreviewTextInput="ApenasNumeros_PreviewTextInput"/>
+
+                <TextBlock Text="Seg:" VerticalAlignment="Center" FontSize="14" Foreground="#333333" Margin="0,0,5,0"/>
+                <TextBox x:Name="TxtSegundos" Text="00" Width="46" FontSize="16" TextAlignment="Center" Padding="3" Margin="0,0,12,0" MaxLength="2" PreviewTextInput="ApenasNumeros_PreviewTextInput"/>
+
+                <Button Content="DEFINIR" Click="BtnDefinir_Click" Background="#333333" Foreground="White" BorderThickness="0" Padding="12,5" FontSize="13" Cursor="Hand" Style="{x:Null}"/>
+            </StackPanel>
+
+            <!-- Controles Principais -->
+            <UniformGrid Columns="2" Margin="15,0,15,15">
+                <Button x:Name="BtnIniciarPausar" Content="INICIAR" Click="BtnIniciarPausar_Click" Background="#D8261D" Foreground="White" BorderThickness="0" Padding="0,12" Margin="0,0,5,0" FontSize="16" Cursor="Hand" Style="{x:Null}"/>
+                <Button Content="REINICIAR" Click="BtnReiniciar_Click" Background="#333333" Foreground="White" BorderThickness="0" Padding="0,12" Margin="5,0,0,0" FontSize="16" Cursor="Hand" Style="{x:Null}"/>
+            </UniformGrid>
+        </StackPanel>
+    </Border>
+</Window>

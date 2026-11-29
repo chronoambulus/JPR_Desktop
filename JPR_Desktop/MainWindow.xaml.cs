@@ -41,7 +41,7 @@ namespace JPR_Desktop
 
         // Começa em 1.5 (que é o equivalente a 100 no slider)
         private double volumeGlobal = 1.5;
-        private double volumeGlobalBGM = 1.0;
+        private double volumeGlobalBGM = 0.4;
         /* private bool bgmEmDucking = false;
 
         private void AplicarDuckingBGM(bool ativar)
@@ -1531,7 +1531,7 @@ namespace JPR_Desktop
             {
                 int valorUsuario = (int)e.NewValue;
                 TxtValorVolumeBGM.Text = $"Volume da Música (BGM): {valorUsuario}";
-                volumeGlobalBGM = (valorUsuario / 100.0) * 1.0;
+                volumeGlobalBGM = (valorUsuario / 100.0) * 0.4;
 
                 AtualizarVolumeDuckingBGM();
             }

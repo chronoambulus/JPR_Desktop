@@ -1,6 +1,6 @@
 ; Script do Instalador — JPR Desktop
 #define MyAppName "JPR Desktop"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Prof. Fausto Henrique Moraes Vieira da Silva"
 #define MyAppURL "https://matematica-ivosilveira.blogspot.com"
 #define MyAppExeName "JPR_Desktop.exe"

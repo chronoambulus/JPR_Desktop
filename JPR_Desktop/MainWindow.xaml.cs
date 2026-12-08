@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -21,6 +22,7 @@ namespace JPR_Desktop
         private string idEquipe3 = "";
         private string idEquipe4 = "";
         private int etapaMapeamento = 1;
+        private FiltroBotoesGigantes? filtroBotoesGigantes;
 
 
         private string[] nomesEquipes = new string[4];
@@ -91,9 +93,14 @@ namespace JPR_Desktop
         public MainWindow()
         {
             InitializeComponent();
+            filtroBotoesGigantes = new FiltroBotoesGigantes(() =>
+            IsActive &&
+            OverlayAlerta.Visibility != Visibility.Visible &&
+            (estadoAtual == EstadoJogo.Calibracao || estadoAtual == EstadoJogo.Valendo));
             RepositorioPerguntas.InicializarBanco();
             RepositorioConfiguracoes.InicializarBanco();
             GerenciadorSaves.InicializarTabelas();
+            RepositorioTurmasEquipes.InicializarTabelas();
             OrganizarPastasDeAudio();
             SizeChanged += (s, e) => GarantirBotaoPainelDentroDaTela();
 
@@ -207,7 +214,7 @@ namespace JPR_Desktop
         {
             base.OnSourceInitialized(e);
             var hwnd = new WindowInteropHelper(this).Handle;
-            RawInputDevice.RegisterDevice(HidUsageAndPage.Keyboard, RawInputDeviceFlags.InputSink, hwnd);
+            RawInputDevice.RegisterDevice(HidUsageAndPage.Keyboard, RawInputDeviceFlags.None, hwnd);
             HwndSource.FromHwnd(hwnd)?.AddHook(Hook);
         }
 
@@ -221,6 +228,10 @@ namespace JPR_Desktop
                     int flag = (int)keyboardData.Keyboard.Flags;
                     if ((flag == 0 || flag == 2) && keyboardData.Keyboard.VirutalKey == 13)
                     {
+                      /*  string info = $"Flag: {flag} ({keyboardData.Keyboard.Flags})"; // teste de tecla enter
+                        System.Diagnostics.Debug.WriteLine(info);
+                        if (estadoAtual == EstadoJogo.Calibracao) { TextoInstrucao.Text = info; return IntPtr.Zero; }*/
+
                         string idApertado = data.Device?.DevicePath ?? "";
                         if (string.IsNullOrEmpty(idApertado)) return IntPtr.Zero;
 
@@ -277,25 +288,143 @@ namespace JPR_Desktop
         private int partidaAtualId = -1; // -1 significa Novo Jogo
         private string turmaAtual = "";
         private string packAtual = "";
+        private int formacaoAtualId = 0;
+        private string codigoFormacaoAtual = "";
+        private FormacaoEquipes? formacaoAtual = null;
+        private int sessaoAtualId = 0;
+
+        private string dataSessaoAtual = "";
+        private Dictionary<int, bool> faltasSessaoAtual = new Dictionary<int, bool>();
+        private bool voltarParaPreJogoAoSairEquipes = false;
+        private JanelaChamada? janelaChamada;
+        private bool chamadaEstavaVisivelAntesAlerta = false;
+        private JanelaRoleta? janelaRoleta;
+        private bool roletaEstavaVisivelAntesAlerta = false;
+        private Border? placarDropdownAtual = null;
         private bool isSubstituindoPerguntasSave = false;
-        private bool isRetomandoJogo = false;
         private bool[] equipePodeResponder = { true, true, true, true };
         private int equipeRespondendoIndex = -1;
         private int tentativasRodada = 0;
 
-        private void Nav_ParaPreJogo(object sender, RoutedEventArgs e)
+        private async void Nav_ParaPreJogo(object sender, RoutedEventArgs e)
         {
-            partidaAtualId = -1; // Garante que o usuário está criando uma partida 100% nova
+            partidaAtualId = -1;
             isSubstituindoPerguntasSave = false;
             turmaAtual = "";
             packAtual = "";
+            formacaoAtualId = 0;
+            codigoFormacaoAtual = "";
+            formacaoAtual = null;
+            sessaoAtualId = 0;
+            faltasSessaoAtual.Clear();
             TxtTurma.Text = "";
+            TxtTurma.IsReadOnly = false;
+
+            await CarregarTelaPreJogoAsync(selecionarFormacaoId: null);
+        }
+
+        private async Task CarregarTelaPreJogoAsync(int? selecionarFormacaoId)
+        {
             OcultarTodasTelas();
             TelaPreJogo.Visibility = Visibility.Visible;
-            ComboTema.ItemsSource = RepositorioPerguntas.ObterTemas();
-            ComboPack.ItemsSource = RepositorioPerguntas.ObterPacks();
-            if (ComboTema.Items.Count > 0) ComboTema.SelectedIndex = 0;
-            if (ComboPack.Items.Count > 0) ComboPack.SelectedIndex = 0;
+
+            MostrarLoading("Carregando temas, packs e formações...");
+            try
+            {
+                var dados = await Task.Run(() =>
+                {
+                    var temas = RepositorioPerguntas.ObterTemas();
+                    var packs = RepositorioPerguntas.ObterPacks();
+                    var formacoes = RepositorioTurmasEquipes.ListarFormacoes();
+                    return (temas, packs, formacoes);
+                });
+                OcultarLoading();
+
+                ComboTema.ItemsSource = dados.temas;
+                ComboPack.ItemsSource = dados.packs;
+                if (ComboTema.Items.Count > 0) ComboTema.SelectedIndex = 0;
+                if (ComboPack.Items.Count > 0) ComboPack.SelectedIndex = 0;
+
+                var opcoesFormacao = new List<FormacaoEquipes>
+                {
+                    new FormacaoEquipes { Id = 0 }
+                };
+                opcoesFormacao.AddRange(dados.formacoes);
+
+                ComboFormacaoPreJogo.SelectionChanged -= ComboFormacaoPreJogo_SelectionChanged;
+                ComboFormacaoPreJogo.ItemsSource = opcoesFormacao;
+
+                FormacaoEquipes? alvo = selecionarFormacaoId.HasValue && selecionarFormacaoId.Value > 0
+                    ? opcoesFormacao.FirstOrDefault(f => f.Id == selecionarFormacaoId.Value)
+                    : opcoesFormacao[0];
+
+                ComboFormacaoPreJogo.SelectedItem = alvo ?? opcoesFormacao[0];
+                ComboFormacaoPreJogo.IsEnabled = !isSubstituindoPerguntasSave;
+                ComboFormacaoPreJogo.SelectionChanged += ComboFormacaoPreJogo_SelectionChanged;
+
+                AplicarFormacaoSelecionadaNoPreJogo(ComboFormacaoPreJogo.SelectedItem as FormacaoEquipes);
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao carregar opções da partida.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ComboFormacaoPreJogo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            AplicarFormacaoSelecionadaNoPreJogo(ComboFormacaoPreJogo.SelectedItem as FormacaoEquipes);
+        }
+
+        private void AplicarFormacaoSelecionadaNoPreJogo(FormacaoEquipes? formacao)
+        {
+            if (formacao != null && formacao.Id > 0)
+            {
+                formacaoAtualId = formacao.Id;
+                codigoFormacaoAtual = formacao.Codigo;
+
+                TxtTurma.Text = formacao.NomeTurma;
+                TxtTurma.IsReadOnly = true;
+
+                NomeEq1.Text = formacao.NomesEquipes[0];
+                NomeEq2.Text = formacao.NomesEquipes[1];
+                NomeEq3.Text = formacao.NomesEquipes[2];
+                NomeEq4.Text = formacao.NomesEquipes[3];
+
+                CorEq1.SelectedColor = (Color)ColorConverter.ConvertFromString(formacao.CoresEquipes[0]);
+                CorEq2.SelectedColor = (Color)ColorConverter.ConvertFromString(formacao.CoresEquipes[1]);
+                CorEq3.SelectedColor = (Color)ColorConverter.ConvertFromString(formacao.CoresEquipes[2]);
+                CorEq4.SelectedColor = (Color)ColorConverter.ConvertFromString(formacao.CoresEquipes[3]);
+            }
+            else
+            {
+                formacaoAtualId = 0;
+                codigoFormacaoAtual = "";
+                TxtTurma.IsReadOnly = false;
+            }
+        }
+
+        private void BtnCriarEditarFormacaoPreJogo_Click(object sender, RoutedEventArgs e)
+        {
+            voltarParaPreJogoAoSairEquipes = true;
+            Nav_ParaEquipes(sender, e);
+        }
+
+        private async void BtnVoltarEquipes_Click(object sender, RoutedEventArgs e)
+        {
+            if (voltarParaPreJogoAoSairEquipes)
+            {
+                voltarParaPreJogoAoSairEquipes = false;
+                int? idParaSelecionar = formacaoEditandoId > 0
+                    ? formacaoEditandoId
+                    : (formacaoAtualId > 0 ? formacaoAtualId : null);
+
+                await CarregarTelaPreJogoAsync(selecionarFormacaoId: idParaSelecionar);
+            }
+            else
+            {
+                Nav_ParaMenuTurmas(sender, e);
+            }
         }
 
         // Completa a lista até a quantidade desejada, repetindo perguntas do pool se necessário
@@ -332,9 +461,8 @@ namespace JPR_Desktop
             return repetidas;
         }
 
-        private async void Nav_ParaCalibracao(object sender, RoutedEventArgs e)
+        private async void Nav_ParaCalibracao(object? sender, RoutedEventArgs? e)
         {
-            // Sorteia perguntas se for Jogo Novo (id == -1) OU se estiver escolhendo novo tema/pack para um Save
             if (partidaAtualId == -1 || isSubstituindoPerguntasSave)
             {
                 string temaFiltro = ComboTema.SelectedItem?.ToString() ?? "";
@@ -372,7 +500,6 @@ namespace JPR_Desktop
                     ? perguntasPartida[0].PackVisual
                     : packFiltro;
 
-                // Se for jogo novo, zera o placar. Se for substituição de pack de um save, preserva os pontos!
                 if (!isSubstituindoPerguntasSave)
                 {
                     pontosEquipes = new int[] { 0, 0, 0, 0 };
@@ -382,7 +509,6 @@ namespace JPR_Desktop
                 isSubstituindoPerguntasSave = false;
             }
 
-            // Sempre atualiza Nomes e Cores, vindo da tela de Pré-Jogo ou injetadas pelo Savegame
             nomesEquipes[0] = string.IsNullOrWhiteSpace(NomeEq1.Text) ? "Equipe 1" : NomeEq1.Text;
             nomesEquipes[1] = string.IsNullOrWhiteSpace(NomeEq2.Text) ? "Equipe 2" : NomeEq2.Text;
             nomesEquipes[2] = string.IsNullOrWhiteSpace(NomeEq3.Text) ? "Equipe 3" : NomeEq3.Text;
@@ -394,7 +520,51 @@ namespace JPR_Desktop
 
             turmaAtual = string.IsNullOrWhiteSpace(TxtTurma.Text) ? "Sem Turma" : TxtTurma.Text.Trim();
 
-            SalvarPartidaAtual();
+            MostrarLoading("Preparando partida e sessão do dia...");
+            try
+            {
+                await Task.Run(() =>
+                {
+                    SalvarPartidaAtual();
+
+                    if (formacaoAtualId > 0)
+                    {
+                        formacaoAtual = RepositorioTurmasEquipes.ObterFormacaoCompleta(formacaoAtualId);
+                        if (formacaoAtual != null)
+                        {
+                            codigoFormacaoAtual = formacaoAtual.Codigo;
+                            dataSessaoAtual = DateTime.Now.ToString("dd/MM/yyyy");
+                            sessaoAtualId = RepositorioTurmasEquipes.ObterOuCriarSessaoDoDia(
+                                formacaoAtualId,
+                                partidaAtualId,
+                                dataSessaoAtual);
+                            faltasSessaoAtual = RepositorioTurmasEquipes.ListarFaltasSessao(sessaoAtualId);
+                        }
+                        else
+                        {
+                            formacaoAtualId = 0;
+                            codigoFormacaoAtual = "";
+                            sessaoAtualId = 0;
+                            faltasSessaoAtual = new Dictionary<int, bool>();
+                        }
+                    }
+                    else
+                    {
+                        formacaoAtual = null;
+                        sessaoAtualId = 0;
+                        dataSessaoAtual = "";
+                        faltasSessaoAtual = new Dictionary<int, bool>();
+                    }
+                });
+                OcultarLoading();
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao preparar a partida.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
             somIntro.Stop();
             somIntro.Position = TimeSpan.Zero;
             TocarBGM(somBGM);
@@ -406,7 +576,7 @@ namespace JPR_Desktop
             TextoInstrucao.Text = "Aperte o botão gigante da EQUIPE 1";
         }
 
-        private void Nav_ParaSaves(object sender, RoutedEventArgs e)
+        private void Nav_ParaSaves(object? sender, RoutedEventArgs? e)
         {
             OcultarTodasTelas();
             TelaSaves.Visibility = Visibility.Visible;
@@ -428,8 +598,10 @@ namespace JPR_Desktop
 
                 string[] nomes = save.Nomes.Split('|');
                 string[] pts = save.Pontos.Split('|');
-                string textoResumo = $"Turma: {save.Turma}\nSalvo em: {save.DataHora}\nProgresso: Pergunta {save.IndexAtual + 1}\nEquipes: {nomes[0]} ({pts[0]}) | {nomes[1]} ({pts[1]}) | {nomes[2]} ({pts[2]}) | {nomes[3]} ({pts[3]})";
-                grid.Children.Add(new TextBlock { Text = textoResumo, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(51, 51, 51)), VerticalAlignment = VerticalAlignment.Center });
+                string infoFormacao = !string.IsNullOrWhiteSpace(save.CodigoFormacao)
+                                    ? $"   |   Formação: {save.CodigoFormacao}"
+                                    : "";
+                string textoResumo = $"Turma: {save.Turma}{infoFormacao}\nSalvo em: {save.DataHora}\nProgresso: Pergunta {save.IndexAtual + 1}\nEquipes: {nomes[0]} ({pts[0]}) | {nomes[1]} ({pts[1]}) | {nomes[2]} ({pts[2]}) | {nomes[3]} ({pts[3]})"; grid.Children.Add(new TextBlock { Text = textoResumo, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(51, 51, 51)), VerticalAlignment = VerticalAlignment.Center });
 
                 Button btnCarregar = new Button { Content = "CARREGAR", Background = new SolidColorBrush(Color.FromRgb(39, 174, 96)), Foreground = new SolidColorBrush(Colors.White), Padding = new Thickness(15, 5, 15, 5), FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 10, 0), Cursor = Cursors.Hand }; btnCarregar.Click += (s, ev) => CarregarJogo(save);
                 Grid.SetColumn(btnCarregar, 1);
@@ -496,6 +668,8 @@ namespace JPR_Desktop
             turmaAtual = save.Turma;
             packAtual = packAlvo;
             TxtTurma.Text = save.Turma;
+            formacaoAtualId = save.FormacaoId;
+            codigoFormacaoAtual = save.CodigoFormacao;
 
             string[] pts = save.Pontos.Split('|');
             for (int i = 0; i < 4; i++) pontosEquipes[i] = int.Parse(pts[i]);
@@ -527,12 +701,7 @@ namespace JPR_Desktop
                 if (escolherOutro == MessageBoxResult.Yes)
                 {
                     isSubstituindoPerguntasSave = true;
-                    OcultarTodasTelas();
-                    TelaPreJogo.Visibility = Visibility.Visible;
-                    ComboTema.ItemsSource = RepositorioPerguntas.ObterTemas();
-                    ComboPack.ItemsSource = RepositorioPerguntas.ObterPacks();
-                    if (ComboTema.Items.Count > 0) ComboTema.SelectedIndex = 0;
-                    if (ComboPack.Items.Count > 0) ComboPack.SelectedIndex = 0;
+                    await CarregarTelaPreJogoAsync(selecionarFormacaoId: formacaoAtualId > 0 ? formacaoAtualId : null);
                     return;
                 }
                 else
@@ -628,25 +797,39 @@ namespace JPR_Desktop
             Nav_ParaCalibracao(null, null);
         }
 
-        private void BtnRepetirEquipes_Click(object sender, RoutedEventArgs e)
+        private async void BtnRepetirEquipes_Click(object sender, RoutedEventArgs e)
         {
             var saves = GerenciadorSaves.ListarJogosSalvos();
             if (saves.Count > 0)
             {
-                var ultimo = saves[0]; // Pega o registro mais recente
+                var ultimo = saves[0];
+
+                if (ultimo.FormacaoId > 0 && ComboFormacaoPreJogo.ItemsSource is List<FormacaoEquipes> listaForms)
+                {
+                    var form = listaForms.FirstOrDefault(f => f.Id == ultimo.FormacaoId);
+                    if (form != null)
+                    {
+                        ComboFormacaoPreJogo.SelectedItem = form;
+                        await MostrarAlerta($"Formação \"{form.Codigo}\" (Turma {form.NomeTurma}) carregada com sucesso!", "Pronto", MessageBoxButton.OK, MessageBoxImage.Information);
+                        return;
+                    }
+                }
+
                 string[] ns = ultimo.Nomes.Split('|');
                 string[] cs = ultimo.Cores.Split('|');
 
+                ComboFormacaoPreJogo.SelectedIndex = 0;
+                TxtTurma.Text = ultimo.Turma;
                 NomeEq1.Text = ns[0]; CorEq1.SelectedColor = (Color)ColorConverter.ConvertFromString(cs[0]);
                 NomeEq2.Text = ns[1]; CorEq2.SelectedColor = (Color)ColorConverter.ConvertFromString(cs[1]);
                 NomeEq3.Text = ns[2]; CorEq3.SelectedColor = (Color)ColorConverter.ConvertFromString(cs[2]);
                 NomeEq4.Text = ns[3]; CorEq4.SelectedColor = (Color)ColorConverter.ConvertFromString(cs[3]);
 
-                MostrarAlerta("Nomes e cores das equipes carregados com sucesso!", "Pronto", MessageBoxButton.OK, MessageBoxImage.Information);
+                await MostrarAlerta("Nomes e cores das equipes carregados com sucesso!", "Pronto", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
             {
-                MostrarAlerta("Nenhum jogo anterior encontrado para copiar as equipes.", "Aviso", MessageBoxButton.OK, MessageBoxImage.Information);
+                await MostrarAlerta("Nenhum jogo anterior encontrado para copiar as equipes.", "Aviso", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -685,12 +868,27 @@ namespace JPR_Desktop
             string pontos = string.Join("|", pontosEquipes);
             string ids = string.Join(",", perguntasPartida.Where(p => p != null).Select(p => p.Id));
 
-            partidaAtualId = GerenciadorSaves.SalvarPartida(partidaAtualId, turmaAtual, packAtual, nomes, cores, pontos, ids, indexPerguntaAtual);
+            partidaAtualId = GerenciadorSaves.SalvarPartida(
+                partidaAtualId, turmaAtual, packAtual, nomes, cores, pontos, ids, indexPerguntaAtual,
+                formacaoAtualId, codigoFormacaoAtual);
         }
 
         private void ResetarBloqueiosEquipes()
         {
             for (int i = 0; i < 4; i++) equipePodeResponder[i] = true;
+        }
+
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            if ((e.Key == Key.Enter || e.Key == Key.Return) &&
+                OverlayAlerta.Visibility != Visibility.Visible &&
+                (TelaCalibracao.Visibility == Visibility.Visible || TelaJogo.Visibility == Visibility.Visible))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            base.OnPreviewKeyDown(e);
         }
 
         // LÓGICA DO ESPAÇO
@@ -717,7 +915,7 @@ namespace JPR_Desktop
                 {
                     AvancarLeituraPergunta(); // Revela as alternativas A, B, C, D
                 }
-                else if (estadoAtual == EstadoJogo.Travado) // Veio de um erro (duas equipes erraram)
+                else if (estadoAtual == EstadoJogo.Travado && TelaJogo.Visibility == Visibility.Visible) // Veio de um erro (duas equipes erraram)
                 {
                     ApresentarVinheta(); // Mostra a vinheta da próxima pergunta
                 }
@@ -730,8 +928,76 @@ namespace JPR_Desktop
             }
         }
 
+        private void FecharDropdownRepresentante()
+        {
+            if (BordaPopupRep != null)
+            {
+                BordaPopupRep.Visibility = Visibility.Collapsed;
+            }
+            placarDropdownAtual = null;
+        }
+
+        protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+        {
+            if (BordaPopupRep != null && BordaPopupRep.Visibility == Visibility.Visible &&
+                !EhFilhoDe(e.OriginalSource as DependencyObject, BordaPopupRep, BordaPlacarEq1, BordaPlacarEq2, BordaPlacarEq3, BordaPlacarEq4))
+            {
+                FecharDropdownRepresentante();
+            }
+
+            base.OnPreviewMouseDown(e);
+        }
+
+        protected override void OnDeactivated(EventArgs e)
+        {
+            FecharDropdownRepresentante();
+            base.OnDeactivated(e);
+        }
+
+        private void BordaPopupRep_Click(object sender, MouseButtonEventArgs e)
+        {
+            FecharDropdownRepresentante();
+            e.Handled = true;
+        }
+
+        private void PlacarEquipe_Click(object sender, MouseButtonEventArgs e)
+        {
+            if (formacaoAtual == null) return;
+            if (sender is not Border bordaPlacar || !int.TryParse(bordaPlacar.Tag?.ToString(), out int indiceEquipe)) return;
+
+            e.Handled = true;
+
+            if (BordaPopupRep.Visibility == Visibility.Visible && ReferenceEquals(placarDropdownAtual, bordaPlacar))
+            {
+                FecharDropdownRepresentante();
+                return;
+            }
+
+            var rep = ObterRepresentanteAtualEquipe(indiceEquipe);
+            AplicarEstiloRepresentantePopup(indiceEquipe, rep);
+
+            BordaPopupRep.Visibility = Visibility.Visible;
+            BordaPopupRep.UpdateLayout();
+            double larguraCard = BordaPopupRep.ActualWidth > 0
+                ? BordaPopupRep.ActualWidth
+                : BordaPopupRep.DesiredSize.Width;
+
+            Point pos = bordaPlacar.TranslatePoint(new Point(0, bordaPlacar.ActualHeight + 6), CanvasPopupRep);
+            double left = pos.X;
+            if (left + larguraCard > CanvasPopupRep.ActualWidth)
+            {
+                left = Math.Max(0, Math.Min(pos.X + bordaPlacar.ActualWidth, CanvasPopupRep.ActualWidth) - larguraCard);
+            }
+
+            Canvas.SetLeft(BordaPopupRep, left);
+            Canvas.SetTop(BordaPopupRep, pos.Y);
+
+            placarDropdownAtual = bordaPlacar;
+        }
+
         private void ApresentarVinheta()
         {
+            FecharDropdownRepresentante();
             AplicarDuckingBGM(false);
             if (indexPerguntaAtual >= perguntasPartida.Count)
             {
@@ -748,6 +1014,7 @@ namespace JPR_Desktop
             PainelVinheta.Visibility = Visibility.Visible; // Revela a vinheta gigante
 
             TxtVinhetaNumero.Text = $"Pergunta {indexPerguntaAtual + 1}";
+            AtualizarRepresentantesUI();
             TextoInstrucaoJogo.Text = "Pressione ESPAÇO para exibir o enunciado";
             TextoInstrucaoJogo.Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 161));
         }
@@ -755,6 +1022,7 @@ namespace JPR_Desktop
         // 1. Inicia a aparição da Pergunta
         private void IniciarLeituraPergunta()
         {
+            FecharDropdownRepresentante();
             AplicarDuckingBGM(false);
             estadoAtual = EstadoJogo.LendoPergunta;
             passoLeitura = 0;
@@ -789,6 +1057,7 @@ namespace JPR_Desktop
             TxtAlt4.Text = "D) " + altsSorteio[3]; BtnAlt4.Tag = altsSorteio[3]; BtnAlt4.Visibility = Visibility.Hidden;
 
             TextoInstrucaoJogo.Text = "Pressione ESPAÇO para mostrar as alternativas";
+            AtualizarRepresentantesUI();
         }
         // Revela as alternativas passo a passo
         private void AvancarLeituraPergunta()
@@ -809,6 +1078,7 @@ namespace JPR_Desktop
         // 2. Prepare-se
         private void ResetarRodada()
         {
+            FecharDropdownRepresentante();
             AplicarDuckingBGM(true);
             estadoAtual = EstadoJogo.Preparado;
             PainelVidro.Background = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255));
@@ -859,7 +1129,7 @@ namespace JPR_Desktop
             int aptos = equipePodeResponder.Count(x => x);
             if (aptos == 0)
             {
-                MostrarAlerta("Nenhuma equipe acertou! Passando para a próxima pergunta.", "Acabaram as chances");
+                await MostrarAlerta("Nenhuma equipe acertou! Passando para a próxima pergunta.", "Acabaram as chances");
                 indexPerguntaAtual++;
                 ResetarBloqueiosEquipes();
                 SalvarPartidaAtual();
@@ -937,16 +1207,20 @@ namespace JPR_Desktop
         {
             if (estadoAtual != EstadoJogo.Respondendo || equipeRespondendoIndex == -1) return;
 
-            Button btnClicado = sender as Button;
+            if (sender is not Button btnClicado) return;
 
             // Puxa o texto limpo (sem o "A) ") que guardamos de forma invisível
-            string textoAlt = btnClicado.Tag.ToString();
+            string textoAlt = btnClicado.Tag?.ToString() ?? "";
             Pergunta pAtual = perguntasPartida[indexPerguntaAtual];
 
             if (textoAlt == pAtual.RespostaCorreta)
             {
                 TocarAudio(somCorrect);
                 pontosEquipes[equipeRespondendoIndex]++;
+                if (sessaoAtualId > 0)
+                {
+                    RepositorioTurmasEquipes.IncrementarPontoSessao(sessaoAtualId, equipeRespondendoIndex);
+                }
                 AtualizarPlacarUI();
                 SalvarPartidaAtual();
                 //... resto do código permanece igual
@@ -1004,11 +1278,18 @@ namespace JPR_Desktop
             TelaGerenciador.Visibility = Visibility.Collapsed; // Essa linha desliga a tela bugada!
             TelaAudios.Visibility = Visibility.Collapsed;
             TelaSobre.Visibility = Visibility.Collapsed;
+            TelaTurmas.Visibility = Visibility.Collapsed;
+            TelaEquipes.Visibility = Visibility.Collapsed;
+            TelaResultados.Visibility = Visibility.Collapsed;
+            TelaMenuQuestoes.Visibility = Visibility.Collapsed;
+            TelaMenuTurmas.Visibility = Visibility.Collapsed;
+
             PainelVidro.Background = new SolidColorBrush(Color.FromArgb(153, 255, 255, 255)); // Reseta o fundo translúcido
         }
 
-        private void Nav_ParaInicial(object sender, RoutedEventArgs e)
+        private void Nav_ParaInicial(object? sender, RoutedEventArgs? e)
         {
+            FecharDropdownRepresentante();
             // Quando volta para a tela inicial vindo de uma partida, a música do jogo para e é rebobinada
             if (somBGM != null)
             {
@@ -1019,6 +1300,11 @@ namespace JPR_Desktop
 
             // Garante que o som da intro comece a tocar (ou CONTINÚE tocando se já estava)
             TocarBGM(somIntro);
+
+
+            janelaChamada?.Hide();
+            formacaoAtual = null;
+            sessaoAtualId = 0;
 
             OcultarTodasTelas();
             TelaInicial.Visibility = Visibility.Visible;
@@ -1034,7 +1320,7 @@ namespace JPR_Desktop
             }
         }
 
-        private void Nav_ParaConfig(object sender, System.Windows.RoutedEventArgs e)
+        private void Nav_ParaConfig(object? sender, System.Windows.RoutedEventArgs? e)
         {
             // MÁGICA: Se estávamos na Tela de Áudios e apertamos voltar, essa é a hora de salvar no banco!
             if (TelaAudios.Visibility == System.Windows.Visibility.Visible)
@@ -1045,6 +1331,18 @@ namespace JPR_Desktop
 
             OcultarTodasTelas();
             TelaConfig.Visibility = System.Windows.Visibility.Visible;
+        }
+
+        private void Nav_ParaMenuQuestoes(object? sender, RoutedEventArgs? e)
+        {
+            OcultarTodasTelas();
+            TelaMenuQuestoes.Visibility = Visibility.Visible;
+        }
+
+        private void Nav_ParaMenuTurmas(object? sender, RoutedEventArgs? e)
+        {
+            OcultarTodasTelas();
+            TelaMenuTurmas.Visibility = Visibility.Visible;
         }
 
         private void Nav_ParaSobre(object sender, RoutedEventArgs e)
@@ -1129,7 +1427,7 @@ namespace JPR_Desktop
         }
         private TaskCompletionSource<string?>? _inputTask;
 
-        private Task<string?> SolicitarInput(string titulo, string mensagem)
+        private Task<string?> SolicitarInput(string titulo, string mensagem, string valorInicial = "")
         {
             PainelLoading.Visibility = Visibility.Collapsed;
             OverlayLinkTexto.Visibility = Visibility.Collapsed;
@@ -1143,8 +1441,9 @@ namespace JPR_Desktop
             PreencherTextoAlertaComMarkdown(mensagem);
             OverlayScroll?.ScrollToTop();
 
-            TxtOverlayInput.Text = "";
+            TxtOverlayInput.Text = valorInicial;
             PainelAlertaInput.Visibility = Visibility.Visible;
+            OcultarJanelasFlutuantesParaAlerta();
             OverlayAlerta.Visibility = Visibility.Visible;
 
             // Coloca o cursor piscando dentro da caixa de texto automaticamente
@@ -1152,6 +1451,7 @@ namespace JPR_Desktop
             {
                 TxtOverlayInput.Focus();
                 Keyboard.Focus(TxtOverlayInput);
+                TxtOverlayInput.SelectAll();
             }), System.Windows.Threading.DispatcherPriority.Input);
 
             return _inputTask.Task;
@@ -1162,6 +1462,7 @@ namespace JPR_Desktop
             PainelAlertaInput.Visibility = Visibility.Collapsed;
             OverlayAlerta.Visibility = Visibility.Collapsed;
             _inputTask?.TrySetResult(TxtOverlayInput.Text.Trim());
+            RestaurarJanelasFlutuantesAposAlerta();
         }
 
         private void BtnAlertaInputCancelar_Click(object sender, RoutedEventArgs e)
@@ -1169,6 +1470,7 @@ namespace JPR_Desktop
             PainelAlertaInput.Visibility = Visibility.Collapsed;
             OverlayAlerta.Visibility = Visibility.Collapsed;
             _inputTask?.TrySetResult(null);
+            RestaurarJanelasFlutuantesAposAlerta();
         }
 
         private void TxtOverlayInput_KeyDown(object sender, KeyEventArgs e)
@@ -1363,7 +1665,7 @@ namespace JPR_Desktop
                                 RespostaCorreta = respostaCorreta
                             };
 
-                            Pergunta existente = RepositorioPerguntas.BuscarPerguntaPorEnunciado(enunciado);
+                            Pergunta? existente = RepositorioPerguntas.BuscarPerguntaPorEnunciado(enunciado);
 
                             if (existente != null)
                             {
@@ -1620,8 +1922,17 @@ namespace JPR_Desktop
                         item.Pergunta.TemaChave = RepositorioPerguntas.NormalizarTexto(temaFinal);
 
                         // Tenta inserir no banco. Se retornar true, aumentamos as salvas; senão, duplicata.
-                        bool sucesso = RepositorioPerguntas.InserirPergunta(item.Pergunta);
-                        if (sucesso)
+                        if (item.Pergunta.Id > 0)
+                        {
+                            RepositorioPerguntas.AtualizarTemasEPack(
+                                item.Pergunta.Id,
+                                item.Pergunta.TemaVisual,
+                                item.Pergunta.TemaChave,
+                                item.Pergunta.PackVisual,
+                                item.Pergunta.PackChave);
+                            salvas++;
+                        }
+                        else if (RepositorioPerguntas.InserirPergunta(item.Pergunta))
                         {
                             salvas++;
                         }
@@ -1642,7 +1953,7 @@ namespace JPR_Desktop
                 }
 
                 await MostrarAlerta(mensagem, "Relatório de Importação", MessageBoxButton.OK, MessageBoxImage.Information);
-                Nav_ParaConfig(null, null);
+                Nav_ParaMenuQuestoes(null, null);
             }
             catch (Exception ex)
             {
@@ -1771,8 +2082,9 @@ namespace JPR_Desktop
         {
             if (sender is System.Windows.Controls.ComboBox comboBox && comboBox.SelectedItem != null)
             {
-                string opcaoEscolhida = comboBox.SelectedItem.ToString();
-                string tagCategoria = comboBox.Tag.ToString();
+                string opcaoEscolhida = comboBox.SelectedItem?.ToString() ?? "";
+                string tagCategoria = comboBox.Tag?.ToString() ?? "";
+                if (string.IsNullOrEmpty(opcaoEscolhida) || string.IsNullOrEmpty(tagCategoria)) return;
 
                 if (opcaoEscolhida == "Adicionar Novo...")
                 {
@@ -1827,12 +2139,13 @@ namespace JPR_Desktop
         {
             if (sender is System.Windows.Controls.Button btnExcluir)
             {
-                string nomeComboBoxLigado = btnExcluir.Tag.ToString();
+                string nomeComboBoxLigado = btnExcluir.Tag?.ToString() ?? "";
+                if (string.IsNullOrEmpty(nomeComboBoxLigado)) return;
                 var comboBox = this.FindName(nomeComboBoxLigado) as System.Windows.Controls.ComboBox;
 
                 if (comboBox != null && comboBox.SelectedItem != null)
                 {
-                    string audioSelecionado = comboBox.SelectedItem.ToString();
+                    string audioSelecionado = comboBox.SelectedItem.ToString() ?? "";
 
                     if (audioSelecionado == "Padrão" || audioSelecionado == "Adicionar Novo...")
                     {
@@ -1846,9 +2159,9 @@ namespace JPR_Desktop
                     {
                         try
                         {
-                            string tagCategoria = comboBox.Tag.ToString();
+                            string tagCategoria = comboBox.Tag?.ToString() ?? "";
+                            if (string.IsNullOrEmpty(tagCategoria) || string.IsNullOrEmpty(audioSelecionado)) return;
                             string pastaMidias = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Midias");
-                            // Apaga da subpasta certa!
                             string caminhoArquivo = System.IO.Path.Combine(pastaMidias, tagCategoria, audioSelecionado);
 
                             if (System.IO.File.Exists(caminhoArquivo))
@@ -1877,12 +2190,11 @@ namespace JPR_Desktop
             ComboTipoFiltro_SelectionChanged(null, null); // Força o carregamento inicial do ComboBox
         }
 
-        private void ComboTipoFiltro_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        private void ComboTipoFiltro_SelectionChanged(object? sender, System.Windows.Controls.SelectionChangedEventArgs? e)
         {
             if (ComboValorFiltro == null) return;
 
-            string tipoSelecionado = (ComboTipoFiltro.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content.ToString();
-
+            string tipoSelecionado = (ComboTipoFiltro.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "Tema";
             ComboValorFiltro.ItemsSource = tipoSelecionado == "Tema" 
                 ? RepositorioPerguntas.ObterTemas() 
                 : RepositorioPerguntas.ObterPacks();
@@ -1932,7 +2244,7 @@ namespace JPR_Desktop
             }
         }
 
-        private async void BtnBuscarGerenciador_Click(object sender, RoutedEventArgs e)
+        private async void BtnBuscarGerenciador_Click(object? sender, RoutedEventArgs? e)
         {
             if (ComboValorFiltro.SelectedItem == null) return;
 
@@ -2234,7 +2546,7 @@ namespace JPR_Desktop
         }
 
         // Função inteligente que substitui o MessageBox nativo
-        private TaskCompletionSource<MessageBoxResult> _alertaTask;
+        private TaskCompletionSource<MessageBoxResult>? _alertaTask;
 
         // A função agora é assíncrona (Task<MessageBoxResult>)
         private Task<MessageBoxResult> MostrarAlerta(string mensagem, string titulo = "", MessageBoxButton botoes = MessageBoxButton.OK, params object[] ignorados)
@@ -2335,8 +2647,6 @@ namespace JPR_Desktop
         private Task<MessageBoxResult> MostrarAlertaComLink(string mensagem, string titulo, string textoLink, string urlLink)
         {
             var task = MostrarAlerta(mensagem, titulo, MessageBoxButton.OK, MessageBoxImage.Error);
-
-            OcultarJanelasFlutuantesParaAlerta();
 
             OverlayHyperlink.NavigateUri = new Uri(urlLink);
             OverlayLinkRun.Text = textoLink;
@@ -2472,8 +2782,10 @@ namespace JPR_Desktop
             SalvarPosicaoJanela(janelaFerramentas, "Pos_Painel");
             SalvarPosicaoJanela(janelaTemporizador, "Pos_Temporizador");
             SalvarPosicaoJanela(janelaMesaSom, "Pos_MesaSom");
+            janelaRoleta?.SalvarEstadoJanela();
+            filtroBotoesGigantes?.Dispose();
             base.OnClosed(e);
-        }
+            }
 
         private JanelaMesaSom? janelaMesaSom;
 
@@ -2551,7 +2863,7 @@ namespace JPR_Desktop
         {
             if (janelaFerramentas == null)
             {
-                janelaFerramentas = new JanelaFerramentas(AbrirTemporizador, AbrirMesaSom)
+                janelaFerramentas = new JanelaFerramentas(AbrirTemporizador, AbrirMesaSom, AbrirChamada, AbrirRoleta)
                 {
                     Owner = this
                 };
@@ -2610,12 +2922,40 @@ namespace JPR_Desktop
             }
         }
 
+        private void AbrirRoleta()
+        {
+            if (janelaRoleta == null)
+            {
+                janelaRoleta = new JanelaRoleta(
+                    () => (nomesEquipes, coresEquipes),
+                    () => volumeGlobal,
+                    ativar => AplicarDuckingBGM(ativar))
+                {
+                    Owner = this
+                };
+            }
+            else
+            {
+                janelaRoleta.AtualizarListaTurmas();
+            }
+
+            if (janelaRoleta.IsVisible)
+            {
+                janelaRoleta.Activate();
+            }
+            else
+            {
+                janelaRoleta.Show();
+            }
+        }
+
         private bool painelEstavaVisivelAntesAlerta = false;
         private bool temporizadorEstavaVisivelAntesAlerta = false;
         private bool mesaSomEstavaVisivelAntesAlerta = false;
 
         private void OcultarJanelasFlutuantesParaAlerta()
         {
+            if (IsVisible) Activate();
             painelEstavaVisivelAntesAlerta = janelaFerramentas?.IsVisible == true;
             temporizadorEstavaVisivelAntesAlerta = janelaTemporizador?.IsVisible == true;
             mesaSomEstavaVisivelAntesAlerta = janelaMesaSom?.IsVisible == true;
@@ -2623,6 +2963,12 @@ namespace JPR_Desktop
             if (painelEstavaVisivelAntesAlerta) janelaFerramentas?.Hide();
             if (temporizadorEstavaVisivelAntesAlerta) janelaTemporizador?.Hide();
             if (mesaSomEstavaVisivelAntesAlerta) janelaMesaSom?.Hide();
+
+            chamadaEstavaVisivelAntesAlerta = janelaChamada?.IsVisible == true;
+            if (chamadaEstavaVisivelAntesAlerta) janelaChamada?.Hide();
+
+            roletaEstavaVisivelAntesAlerta = janelaRoleta?.IsVisible == true;
+            if (roletaEstavaVisivelAntesAlerta) janelaRoleta?.Hide();
         }
 
         private void RestaurarJanelasFlutuantesAposAlerta()
@@ -2634,6 +2980,12 @@ namespace JPR_Desktop
             painelEstavaVisivelAntesAlerta = false;
             temporizadorEstavaVisivelAntesAlerta = false;
             mesaSomEstavaVisivelAntesAlerta = false;
+
+            if (chamadaEstavaVisivelAntesAlerta) janelaChamada?.Show();
+            chamadaEstavaVisivelAntesAlerta = false;
+
+            if (roletaEstavaVisivelAntesAlerta) janelaRoleta?.Show();
+            roletaEstavaVisivelAntesAlerta = false;
         }
 
         private void PosicionarNaTelaPrincipal()
@@ -2642,6 +2994,2227 @@ namespace JPR_Desktop
             this.WindowStartupLocation = WindowStartupLocation.Manual;
             this.Left = areaPrincipal.Left + (areaPrincipal.Width - this.Width) / 2;
             this.Top = areaPrincipal.Top + (areaPrincipal.Height - this.Height) / 2;
+        }
+
+        // ==================== GERENCIAR TURMAS E ALUNOS (v1.1.0 - Etapa 1) ====================
+
+        private void Nav_ParaTurmas(object? sender, RoutedEventArgs? e)
+        {
+            OcultarTodasTelas();
+            TelaTurmas.Visibility = Visibility.Visible;
+            TxtNovosAlunos.Text = "";
+            CarregarTurmasUI();
+        }
+
+        private void CarregarTurmasUI(int? selecionarTurmaId = null)
+        {
+            var turmas = RepositorioTurmasEquipes.ListarTurmas();
+
+            ComboTurmaGerenciar.SelectionChanged -= ComboTurmaGerenciar_SelectionChanged;
+            ComboTurmaGerenciar.ItemsSource = turmas;
+
+            if (turmas.Count > 0)
+            {
+                Turma? alvo = selecionarTurmaId.HasValue
+                    ? turmas.FirstOrDefault(t => t.Id == selecionarTurmaId.Value)
+                    : turmas[0];
+
+                ComboTurmaGerenciar.SelectedItem = alvo ?? turmas[0];
+            }
+            else
+            {
+                ComboTurmaGerenciar.SelectedItem = null;
+            }
+
+            ComboTurmaGerenciar.SelectionChanged += ComboTurmaGerenciar_SelectionChanged;
+
+            bool temTurma = ComboTurmaGerenciar.SelectedItem is Turma;
+            BtnRenomearTurma.IsEnabled = temTurma;
+            BtnExcluirTurma.IsEnabled = temTurma;
+
+            AtualizarListaAlunosUI();
+        }
+
+        private void ComboTurmaGerenciar_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            bool temTurma = ComboTurmaGerenciar.SelectedItem is Turma;
+            BtnRenomearTurma.IsEnabled = temTurma;
+            BtnExcluirTurma.IsEnabled = temTurma;
+            AtualizarListaAlunosUI();
+        }
+
+        private void AtualizarListaAlunosUI()
+        {
+            PainelListaAlunos.Children.Clear();
+
+            if (ComboTurmaGerenciar.SelectedItem is not Turma turmaSelecionada)
+            {
+                TxtTituloListaAlunos.Text = "ALUNOS DA TURMA (0)";
+                PainelListaAlunos.Children.Add(new TextBlock
+                {
+                    Text = "Clique em \"+ NOVA TURMA\" acima ou em \"IMPORTAR CSV\" abaixo para cadastrar suas turmas e alunos.",
+                    FontSize = 16,
+                    FontWeight = FontWeights.Normal,
+                    Foreground = new SolidColorBrush(Color.FromRgb(102, 102, 102)),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(5, 10, 5, 0)
+                });
+                return;
+            }
+
+            var alunos = RepositorioTurmasEquipes.ListarAlunosPorTurma(turmaSelecionada.Id);
+            TxtTituloListaAlunos.Text = $"ALUNOS — {turmaSelecionada.Nome} ({alunos.Count})";
+
+            if (alunos.Count == 0)
+            {
+                PainelListaAlunos.Children.Add(new TextBlock
+                {
+                    Text = "Nenhum aluno cadastrado nesta turma ainda. Cole a lista de nomes na caixa ao lado ou use \"IMPORTAR CSV\".",
+                    FontSize = 15,
+                    FontWeight = FontWeights.Normal,
+                    Foreground = new SolidColorBrush(Color.FromRgb(102, 102, 102)),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(5, 10, 5, 0)
+                });
+                return;
+            }
+
+            int numero = 1;
+            foreach (var aluno in alunos)
+            {
+                Border linha = new Border
+                {
+                    Background = new SolidColorBrush(numero % 2 == 0 ? Color.FromRgb(245, 248, 250) : Colors.White),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(225, 225, 225)),
+                    BorderThickness = new Thickness(0, 0, 0, 1),
+                    Padding = new Thickness(10, 8, 10, 8)
+                };
+
+                Grid grid = new Grid();
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                string prefixoNum = aluno.NumeroChamada > 0 ? $"{aluno.NumeroChamada:D2}. " : "--. ";
+                TextBlock txtNome = new TextBlock
+                {
+                    Text = $"{prefixoNum}{aluno.Nome}",
+                    FontSize = 16,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(51, 51, 51)),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap
+                };
+                Grid.SetColumn(txtNome, 0);
+                grid.Children.Add(txtNome);
+
+                Button btnNumero = new Button
+                {
+                    Content = "Nº",
+                    Background = new SolidColorBrush(Color.FromRgb(0, 110, 161)),
+                    Foreground = new SolidColorBrush(Colors.White),
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(12, 5, 12, 5),
+                    Margin = new Thickness(8, 0, 6, 0),
+                    FontSize = 13,
+                    FontWeight = FontWeights.Bold,
+                    Cursor = Cursors.Hand,
+                    ToolTip = "Editar número da chamada",
+                    Style = null
+                };
+                btnNumero.Click += async (s, ev) =>
+                {
+                    string valorAtual = aluno.NumeroChamada > 0 ? aluno.NumeroChamada.ToString() : "";
+                    string? entrada = await SolicitarInput(
+                        "Editar Número",
+                        $"Digite o número da chamada de \"{aluno.Nome}\" (deixe em branco ou 0 para remover):",
+                        valorAtual);
+
+                    if (entrada == null) return;
+
+                    int novoNumero = 0;
+                    if (!string.IsNullOrWhiteSpace(entrada))
+                    {
+                        if (!int.TryParse(entrada, out novoNumero) || novoNumero < 0)
+                        {
+                            await MostrarAlerta("Digite um número inteiro válido (ex: 15).", "Aviso");
+                            return;
+                        }
+                    }
+
+                    if (novoNumero > 0)
+                    {
+                        var outroComMesmoNum = alunos.FirstOrDefault(a => a.Id != aluno.Id && a.NumeroChamada == novoNumero);
+                        if (outroComMesmoNum != null)
+                        {
+                            MessageBoxResult confirmar = await MostrarAlerta(
+                                $"O número {novoNumero:D2} já está atribuído a \"{outroComMesmoNum.Nome}\" na turma {turmaSelecionada.Nome}.\n\nDeseja usar esse número mesmo assim?",
+                                "Atenção",
+                                MessageBoxButton.YesNo);
+
+                            if (confirmar != MessageBoxResult.Yes) return;
+                        }
+                    }
+
+                    MostrarLoading("Atualizando número do aluno...");
+                    try
+                    {
+                        await Task.Run(() =>
+                            RepositorioTurmasEquipes.AtualizarNumeroAluno(aluno.Id, novoNumero));
+                        OcultarLoading();
+                        AtualizarListaAlunosUI();
+                    }
+                    catch (Exception ex)
+                    {
+                        OcultarLoading();
+                        await MostrarAlerta($"Erro ao atualizar número do aluno.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                };
+                Grid.SetColumn(btnNumero, 1);
+                grid.Children.Add(btnNumero);
+
+                Button btnEditar = new Button
+                {
+                    Content = "EDITAR",
+                    Background = new SolidColorBrush(Color.FromRgb(0, 148, 217)),
+                    Foreground = new SolidColorBrush(Colors.White),
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(12, 5, 12, 5),
+                    Margin = new Thickness(0, 0, 6, 0),
+                    FontSize = 13,
+                    FontWeight = FontWeights.Bold,
+                    Cursor = Cursors.Hand,
+                    ToolTip = "Editar nome do aluno",
+                    Style = null
+                };
+                btnEditar.Click += async (s, ev) =>
+                {
+                    string? novoNome = await SolicitarInput("Renomear Aluno", $"Digite o novo nome para \"{aluno.Nome}\":", aluno.Nome);
+                    if (novoNome == null) return;
+
+                    MostrarLoading("Atualizando nome do aluno...");
+                    try
+                    {
+                        var res = await Task.Run(() =>
+                            RepositorioTurmasEquipes.RenomearAluno(aluno.Id, turmaSelecionada.Id, novoNome));
+                        OcultarLoading();
+
+                        if (!res.Sucesso)
+                        {
+                            await MostrarAlerta(res.Erro, "Aviso");
+                            return;
+                        }
+                        AtualizarListaAlunosUI();
+                    }
+                    catch (Exception ex)
+                    {
+                        OcultarLoading();
+                        await MostrarAlerta($"Erro ao renomear aluno.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                };
+                Grid.SetColumn(btnEditar, 2);
+                grid.Children.Add(btnEditar);
+
+                Button btnExcluir = new Button
+                {
+                    Content = "🗑",
+                    Width = 34,
+                    Height = 32,
+                    FontSize = 16,
+                    Background = new SolidColorBrush(Color.FromRgb(216, 38, 29)),
+                    Foreground = new SolidColorBrush(Colors.White),
+                    BorderThickness = new Thickness(0),
+                    Cursor = Cursors.Hand,
+                    ToolTip = "Excluir aluno",
+                    Style = null
+                };
+                btnExcluir.Click += async (s, ev) =>
+                {
+                    MessageBoxResult confirmar = await MostrarAlerta(
+                        $"Deseja remover \"{aluno.Nome}\" da turma {turmaSelecionada.Nome}?",
+                        "Atenção",
+                        MessageBoxButton.YesNo);
+
+                    if (confirmar == MessageBoxResult.Yes)
+                    {
+                        MostrarLoading("Removendo aluno...");
+                        try
+                        {
+                            await Task.Run(() => RepositorioTurmasEquipes.ExcluirAluno(aluno.Id));
+                            OcultarLoading();
+                            AtualizarListaAlunosUI();
+                        }
+                        catch (Exception ex)
+                        {
+                            OcultarLoading();
+                            await MostrarAlerta($"Erro ao remover aluno.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                        }
+                    }
+                };
+                Grid.SetColumn(btnExcluir, 3);
+                grid.Children.Add(btnExcluir);
+
+                linha.Child = grid;
+                PainelListaAlunos.Children.Add(linha);
+                numero++;
+            }
+        }
+
+        private async void BtnNovaTurma_Click(object sender, RoutedEventArgs e)
+        {
+            string? nome = await SolicitarInput("Nova Turma", "Digite o nome da nova turma (ex: 902):");
+            if (nome == null) return;
+
+            MostrarLoading("Criando turma...");
+            try
+            {
+                var res = await Task.Run(() => RepositorioTurmasEquipes.CriarTurma(nome));
+                OcultarLoading();
+
+                if (!res.Sucesso)
+                {
+                    await MostrarAlerta(res.Erro, "Aviso");
+                    return;
+                }
+
+                CarregarTurmasUI(res.Id);
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao criar turma.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void BtnRenomearTurma_Click(object sender, RoutedEventArgs e)
+        {
+            if (ComboTurmaGerenciar.SelectedItem is not Turma turma) return;
+
+            string? novoNome = await SolicitarInput("Renomear Turma", $"Digite o novo nome para a turma \"{turma.Nome}\":", turma.Nome);
+            if (novoNome == null) return;
+
+            MostrarLoading("Renomeando turma...");
+            try
+            {
+                var res = await Task.Run(() => RepositorioTurmasEquipes.RenomearTurma(turma.Id, novoNome));
+                OcultarLoading();
+
+                if (!res.Sucesso)
+                {
+                    await MostrarAlerta(res.Erro, "Aviso");
+                    return;
+                }
+
+                CarregarTurmasUI(turma.Id);
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao renomear turma.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void BtnExcluirTurma_Click(object sender, RoutedEventArgs e)
+        {
+            if (ComboTurmaGerenciar.SelectedItem is not Turma turma) return;
+
+            MessageBoxResult confirmar = await MostrarAlerta(
+                $"Tem certeza que deseja excluir a turma \"{turma.Nome}\" e TODOS os seus alunos e formações de equipes?\n\nEssa ação não pode ser desfeita.",
+                "Atenção",
+                MessageBoxButton.YesNo);
+
+            if (confirmar == MessageBoxResult.Yes)
+            {
+                MostrarLoading($"Excluindo turma {turma.Nome}...");
+                try
+                {
+                    await Task.Run(() => RepositorioTurmasEquipes.ExcluirTurma(turma.Id));
+                    OcultarLoading();
+                    CarregarTurmasUI();
+                }
+                catch (Exception ex)
+                {
+                    OcultarLoading();
+                    await MostrarAlerta($"Erro ao excluir turma.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+            }
+        }
+
+        private async void BtnAdicionarAlunos_Click(object sender, RoutedEventArgs e)
+        {
+            if (ComboTurmaGerenciar.SelectedItem is not Turma turma)
+            {
+                await MostrarAlerta("Crie ou selecione uma turma antes de adicionar alunos.", "Aviso");
+                return;
+            }
+
+            string texto = TxtNovosAlunos.Text;
+            if (string.IsNullOrWhiteSpace(texto))
+            {
+                await MostrarAlerta("Digite ou cole pelo menos um nome de aluno na caixa à esquerda.", "Aviso");
+                return;
+            }
+
+            string[] linhas = texto.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries);
+
+            MostrarLoading($"Adicionando alunos à turma {turma.Nome}...");
+            try
+            {
+                var (adicionados, ignorados) = await Task.Run(() =>
+                    RepositorioTurmasEquipes.AdicionarAlunosEmLote(turma.Id, linhas));
+
+                OcultarLoading();
+                TxtNovosAlunos.Text = "";
+                CarregarTurmasUI(turma.Id);
+
+                string msg = $"{adicionados} aluno(s) adicionado(s) à turma {turma.Nome}.";
+                if (ignorados > 0) msg += $"\n{ignorados} nome(s) duplicado(s) foram ignorados.";
+
+                await MostrarAlerta(msg, "Sucesso");
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao adicionar alunos.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void BtnImportarTurmasCsv_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFileDialog openFileDialog = new OpenFileDialog
+            {
+                Filter = "Arquivos CSV (*.csv)|*.csv",
+                Title = "Selecione o arquivo CSV de Turmas e Alunos"
+            };
+
+            if (openFileDialog.ShowDialog() != true) return;
+
+            string caminho = openFileDialog.FileName;
+
+            MostrarLoading("Validando e importando CSV...");
+            try
+            {
+                var validacao = await Task.Run(() =>
+                {
+                    bool ok = RepositorioTurmasEquipes.LerEValidarCsvTurmas(
+                        caminho,
+                        out var registros,
+                        out string erro);
+                    return (ok, registros, erro);
+                });
+
+                if (!validacao.ok)
+                {
+                    OcultarLoading();
+                    await MostrarAlerta(validacao.erro, "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+
+                var resultado = await Task.Run(() =>
+                    RepositorioTurmasEquipes.ImportarTurmasEAlunosCsv(validacao.registros));
+
+                OcultarLoading();
+                CarregarTurmasUI(resultado.PrimeiraTurmaId);
+
+                string msg = $"Importação concluída!\n\n" +
+                             $"• {resultado.TurmasCriadas} turma(s) nova(s) criada(s)\n" +
+                             $"• {resultado.AlunosAdicionados} aluno(s) adicionado(s)";
+                if (resultado.DuplicadosIgnorados > 0)
+                {
+                    msg += $"\n• {resultado.DuplicadosIgnorados} registro(s) duplicado(s) ignorado(s)";
+                }
+
+                await MostrarAlerta(msg, "Sucesso");
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao importar o arquivo CSV.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+        // ==================== GERENCIAR EQUIPES / FORMAÇÕES (v1.1.0 - Etapa 2) ====================
+
+        private int formacaoEditandoId = -1; // -1 = Nova formação
+        private bool ordemFoiSorteadaNaEdicao = false;
+        private List<Aluno> alunosTurmaFormacaoAtual = new List<Aluno>();
+        private readonly List<Aluno>[] membrosEquipesEdicao =
+        {
+            new List<Aluno>(),
+            new List<Aluno>(),
+            new List<Aluno>(),
+            new List<Aluno>()
+        };
+
+        private async void Nav_ParaEquipes(object sender, RoutedEventArgs e)
+        {
+            OcultarTodasTelas();
+            TelaEquipes.Visibility = Visibility.Visible;
+
+            MostrarLoading("Carregando turmas e formações...");
+            try
+            {
+                var dados = await Task.Run(() =>
+                {
+                    var turmas = RepositorioTurmasEquipes.ListarTurmas();
+                    var formacoes = RepositorioTurmasEquipes.ListarFormacoes();
+                    return (turmas, formacoes);
+                });
+                OcultarLoading();
+
+                if (dados.turmas.Count == 0)
+                {
+                    await MostrarAlerta("Cadastre pelo menos uma turma e seus alunos antes de montar equipes.", "Aviso");
+                    Nav_ParaTurmas(null, null);
+                    return;
+                }
+
+                ComboTurmaFormacao.SelectionChanged -= ComboTurmaFormacao_SelectionChanged;
+                ComboTurmaFormacao.ItemsSource = dados.turmas;
+                ComboTurmaFormacao.SelectedIndex = 0;
+                ComboTurmaFormacao.SelectionChanged += ComboTurmaFormacao_SelectionChanged;
+
+                AtualizarComboFormacoes(dados.formacoes, dados.formacoes.Count > 0 ? dados.formacoes[0].Id : null);
+
+                if (dados.formacoes.Count > 0)
+                {
+                    await CarregarFormacaoExistenteAsync(dados.formacoes[0].Id);
+                }
+                else
+                {
+                    await IniciarNovaFormacaoAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao carregar formações de equipes.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void AtualizarComboFormacoes(List<FormacaoEquipes> formacoes, int? selecionarId)
+        {
+            ComboFormacaoEquipes.SelectionChanged -= ComboFormacaoEquipes_SelectionChanged;
+            ComboFormacaoEquipes.ItemsSource = formacoes;
+
+            if (selecionarId.HasValue)
+            {
+                ComboFormacaoEquipes.SelectedItem = formacoes.FirstOrDefault(f => f.Id == selecionarId.Value);
+            }
+            else
+            {
+                ComboFormacaoEquipes.SelectedItem = null;
+            }
+
+            ComboFormacaoEquipes.SelectionChanged += ComboFormacaoEquipes_SelectionChanged;
+            BtnExcluirFormacao.IsEnabled = ComboFormacaoEquipes.SelectedItem is FormacaoEquipes;
+        }
+
+        private async void ComboFormacaoEquipes_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (ComboFormacaoEquipes.SelectedItem is FormacaoEquipes formacao)
+            {
+                BtnExcluirFormacao.IsEnabled = true;
+                await CarregarFormacaoExistenteAsync(formacao.Id);
+            }
+            else
+            {
+                BtnExcluirFormacao.IsEnabled = false;
+            }
+        }
+
+        private async void BtnNovaFormacao_Click(object sender, RoutedEventArgs e)
+        {
+            await IniciarNovaFormacaoAsync();
+        }
+
+        private async Task IniciarNovaFormacaoAsync()
+        {
+            formacaoEditandoId = -1;
+            ordemFoiSorteadaNaEdicao = false;
+
+            ComboFormacaoEquipes.SelectionChanged -= ComboFormacaoEquipes_SelectionChanged;
+            ComboFormacaoEquipes.SelectedItem = null;
+            ComboFormacaoEquipes.SelectionChanged += ComboFormacaoEquipes_SelectionChanged;
+            BtnExcluirFormacao.IsEnabled = false;
+
+            ComboTurmaFormacao.IsEnabled = true;
+
+            TxtFormNomeEq1.Text = "Equipe 1"; CorFormEq1.SelectedColor = (Color)ColorConverter.ConvertFromString("#e3262e");
+            TxtFormNomeEq2.Text = "Equipe 2"; CorFormEq2.SelectedColor = (Color)ColorConverter.ConvertFromString("#0094D9");
+            TxtFormNomeEq3.Text = "Equipe 3"; CorFormEq3.SelectedColor = (Color)ColorConverter.ConvertFromString("#27ae60");
+            TxtFormNomeEq4.Text = "Equipe 4"; CorFormEq4.SelectedColor = (Color)ColorConverter.ConvertFromString("#FFD42A");
+
+            for (int i = 0; i < 4; i++) membrosEquipesEdicao[i].Clear();
+
+            if (ComboTurmaFormacao.SelectedItem is Turma turma)
+            {
+                await CarregarAlunosESugestaoNovaFormacaoAsync(turma);
+            }
+        }
+
+        private async Task CarregarAlunosESugestaoNovaFormacaoAsync(Turma turma)
+        {
+            MostrarLoading($"Carregando alunos da turma {turma.Nome}...");
+            try
+            {
+                var res = await Task.Run(() =>
+                {
+                    var alunos = RepositorioTurmasEquipes.ListarAlunosPorTurma(turma.Id);
+                    string sugestao = RepositorioTurmasEquipes.SugerirProximoCodigo(turma.Id, turma.Nome);
+                    return (alunos, sugestao);
+                });
+                OcultarLoading();
+
+                alunosTurmaFormacaoAtual = res.alunos;
+                TxtCodigoFormacao.Text = res.sugestao;
+
+                for (int i = 0; i < 4; i++) membrosEquipesEdicao[i].Clear();
+                ordemFoiSorteadaNaEdicao = false;
+
+                RenderizarMontagemEquipesUI();
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao carregar alunos da turma.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void ComboTurmaFormacao_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (formacaoEditandoId != -1) return;
+            if (ComboTurmaFormacao.SelectedItem is Turma turma)
+            {
+                await CarregarAlunosESugestaoNovaFormacaoAsync(turma);
+            }
+        }
+
+        private async Task CarregarFormacaoExistenteAsync(int formacaoId)
+        {
+            MostrarLoading("Carregando formação de equipes...");
+            try
+            {
+                var dados = await Task.Run(() =>
+                {
+                    var form = RepositorioTurmasEquipes.ObterFormacaoCompleta(formacaoId);
+                    var alunos = form != null
+                        ? RepositorioTurmasEquipes.ListarAlunosPorTurma(form.TurmaId)
+                        : new List<Aluno>();
+                    return (form, alunos);
+                });
+                OcultarLoading();
+
+                if (dados.form == null) return;
+
+                formacaoEditandoId = dados.form.Id;
+                ordemFoiSorteadaNaEdicao = true;
+                alunosTurmaFormacaoAtual = dados.alunos;
+
+                // Seleciona e trava a turma da formação carregada
+                ComboTurmaFormacao.SelectionChanged -= ComboTurmaFormacao_SelectionChanged;
+                if (ComboTurmaFormacao.ItemsSource is List<Turma> listaTurmas)
+                {
+                    ComboTurmaFormacao.SelectedItem = listaTurmas.FirstOrDefault(t => t.Id == dados.form.TurmaId);
+                }
+                ComboTurmaFormacao.IsEnabled = false;
+                ComboTurmaFormacao.SelectionChanged += ComboTurmaFormacao_SelectionChanged;
+
+                TxtCodigoFormacao.Text = dados.form.Codigo;
+
+                TxtFormNomeEq1.Text = dados.form.NomesEquipes[0];
+                TxtFormNomeEq2.Text = dados.form.NomesEquipes[1];
+                TxtFormNomeEq3.Text = dados.form.NomesEquipes[2];
+                TxtFormNomeEq4.Text = dados.form.NomesEquipes[3];
+
+                CorFormEq1.SelectedColor = (Color)ColorConverter.ConvertFromString(dados.form.CoresEquipes[0]);
+                CorFormEq2.SelectedColor = (Color)ColorConverter.ConvertFromString(dados.form.CoresEquipes[1]);
+                CorFormEq3.SelectedColor = (Color)ColorConverter.ConvertFromString(dados.form.CoresEquipes[2]);
+                CorFormEq4.SelectedColor = (Color)ColorConverter.ConvertFromString(dados.form.CoresEquipes[3]);
+
+                for (int i = 0; i < 4; i++) membrosEquipesEdicao[i].Clear();
+
+                var mapaAlunos = alunosTurmaFormacaoAtual.ToDictionary(a => a.Id);
+                foreach (var membro in dados.form.Membros.OrderBy(m => m.OrdemSorteada))
+                {
+                    if (membro.IndiceEquipe < 0 || membro.IndiceEquipe >= 4) continue;
+
+                    if (membro.EhCoringa)
+                    {
+                        membrosEquipesEdicao[membro.IndiceEquipe].Add(new Aluno
+                        {
+                            Id = 0,
+                            TurmaId = dados.form.TurmaId,
+                            NumeroChamada = 0,
+                            Nome = "CORINGA"
+                        });
+                    }
+                    else if (mapaAlunos.TryGetValue(membro.AlunoId, out Aluno? aluno))
+                    {
+                        membrosEquipesEdicao[membro.IndiceEquipe].Add(aluno);
+                    }
+                }
+
+                RenderizarMontagemEquipesUI();
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao carregar formação.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private Color ObterCorEquipeFormacao(int indice)
+        {
+            return indice switch
+            {
+                0 => CorFormEq1.SelectedColor ?? (Color)ColorConverter.ConvertFromString("#e3262e"),
+                1 => CorFormEq2.SelectedColor ?? (Color)ColorConverter.ConvertFromString("#0094D9"),
+                2 => CorFormEq3.SelectedColor ?? (Color)ColorConverter.ConvertFromString("#27ae60"),
+                _ => CorFormEq4.SelectedColor ?? (Color)ColorConverter.ConvertFromString("#FFD42A")
+            };
+        }
+
+        private void CorFormEq_SelectedColorChanged(object sender, RoutedPropertyChangedEventArgs<Color?> e)
+        {
+            if (!IsLoaded || PainelAlunosDisponiveis == null) return;
+            RenderizarMontagemEquipesUI();
+        }
+
+        private void RenderizarMontagemEquipesUI()
+        {
+            // Atualiza a cor da borda de cada card de equipe
+            BordaCardEq1.BorderBrush = new SolidColorBrush(ObterCorEquipeFormacao(0));
+            BordaCardEq2.BorderBrush = new SolidColorBrush(ObterCorEquipeFormacao(1));
+            BordaCardEq3.BorderBrush = new SolidColorBrush(ObterCorEquipeFormacao(2));
+            BordaCardEq4.BorderBrush = new SolidColorBrush(ObterCorEquipeFormacao(3));
+
+            var alocados = new HashSet<int>();
+            for (int eq = 0; eq < 4; eq++)
+            {
+                foreach (var a in membrosEquipesEdicao[eq])
+                {
+                    if (!a.EhCoringa) alocados.Add(a.Id);
+                }
+            }
+
+            // 1. Lista de alunos disponíveis
+            PainelAlunosDisponiveis.Children.Clear();
+            var disponiveis = alunosTurmaFormacaoAtual.Where(a => !alocados.Contains(a.Id)).ToList();
+            TxtTituloDisponiveis.Text = $"DISPONÍVEIS ({disponiveis.Count})";
+
+            if (disponiveis.Count == 0)
+            {
+                PainelAlunosDisponiveis.Children.Add(new TextBlock
+                {
+                    Text = alunosTurmaFormacaoAtual.Count == 0
+                        ? "Esta turma não possui alunos cadastrados."
+                        : "Todos os alunos da turma já foram alocados nas equipes!",
+                    FontSize = 14,
+                    FontWeight = FontWeights.Normal,
+                    Foreground = new SolidColorBrush(Color.FromRgb(102, 102, 102)),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(4, 8, 4, 0)
+                });
+            }
+            else
+            {
+                Color[] coresAtuais =
+                {
+                    ObterCorEquipeFormacao(0),
+                    ObterCorEquipeFormacao(1),
+                    ObterCorEquipeFormacao(2),
+                    ObterCorEquipeFormacao(3)
+                };
+
+                int idxLinha = 0;
+                foreach (var aluno in disponiveis)
+                {
+                    Border linha = new Border
+                    {
+                        Background = new SolidColorBrush(idxLinha % 2 == 0 ? Colors.White : Color.FromRgb(245, 248, 250)),
+                        BorderBrush = new SolidColorBrush(Color.FromRgb(230, 230, 230)),
+                        BorderThickness = new Thickness(0, 0, 0, 1),
+                        Padding = new Thickness(6, 5, 6, 5)
+                    };
+
+                    Grid g = new Grid();
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    string prefixo = aluno.NumeroChamada > 0 ? $"{aluno.NumeroChamada:D2}. " : "";
+                    TextBlock txt = new TextBlock
+                    {
+                        Text = $"{prefixo}{aluno.Nome}",
+                        FontSize = 13,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(51, 51, 51)),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 0, 6, 0)
+                    };
+                    Grid.SetColumn(txt, 0);
+                    g.Children.Add(txt);
+
+                    StackPanel botoesEq = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                    for (int eq = 0; eq < 4; eq++)
+                    {
+                        int equipeDestino = eq;
+                        Button btn = new Button
+                        {
+                            Content = (eq + 1).ToString(),
+                            Width = 24,
+                            Height = 24,
+                            FontSize = 12,
+                            FontWeight = FontWeights.Bold,
+                            Background = new SolidColorBrush(coresAtuais[eq]),
+                            Foreground = ObterCorContraste(coresAtuais[eq]),
+                            BorderThickness = new Thickness(0),
+                            Margin = new Thickness(2, 0, 0, 0),
+                            Cursor = Cursors.Hand,
+                            ToolTip = $"Enviar para Equipe {eq + 1}",
+                            Style = null
+                        };
+                        btn.Click += (s, ev) =>
+                        {
+                            membrosEquipesEdicao[equipeDestino].Add(aluno);
+                            if (formacaoEditandoId == -1) ordemFoiSorteadaNaEdicao = false;
+                            RenderizarMontagemEquipesUI();
+                        };
+                        botoesEq.Children.Add(btn);
+                    }
+
+                    Grid.SetColumn(botoesEq, 1);
+                    g.Children.Add(botoesEq);
+
+                    linha.Child = g;
+                    PainelAlunosDisponiveis.Children.Add(linha);
+                    idxLinha++;
+                }
+            }
+
+            // 2. Painéis das 4 equipes com a fila de representantes (1º, 2º, 3º...)
+            StackPanel[] paineisEquipes = { PainelMembrosEq1, PainelMembrosEq2, PainelMembrosEq3, PainelMembrosEq4 };
+            TextBlock[] titulosQtd = { TxtQtdEq1, TxtQtdEq2, TxtQtdEq3, TxtQtdEq4 };
+
+            for (int eq = 0; eq < 4; eq++)
+            {
+                int indiceEquipe = eq;
+                var listaMembros = membrosEquipesEdicao[eq];
+                titulosQtd[eq].Text = $"Eq {eq + 1} ({listaMembros.Count})";
+
+                paineisEquipes[eq].Children.Clear();
+
+                if (listaMembros.Count == 0)
+                {
+                    paineisEquipes[eq].Children.Add(new TextBlock
+                    {
+                        Text = "Nenhum integrante ainda.",
+                        FontSize = 13,
+                        FontWeight = FontWeights.Normal,
+                        Foreground = new SolidColorBrush(Color.FromRgb(140, 140, 140)),
+                        Margin = new Thickness(4, 10, 4, 0)
+                    });
+                    continue;
+                }
+
+                for (int pos = 0; pos < listaMembros.Count; pos++)
+                {
+                    int posicaoAtual = pos;
+                    Aluno membro = listaMembros[pos];
+
+                    bool ehCoringa = membro.EhCoringa;
+
+                    Border linhaMembro = new Border
+                    {
+                        Background = new SolidColorBrush(ehCoringa
+                                                ? Color.FromRgb(255, 240, 240)
+                                                : (pos % 2 == 0 ? Color.FromRgb(248, 250, 252) : Colors.White)),
+                        BorderBrush = new SolidColorBrush(ehCoringa ? Color.FromRgb(216, 38, 29) : Color.FromRgb(232, 232, 232)),
+                        BorderThickness = new Thickness(0, 0, 0, 1),
+                        Padding = new Thickness(5, 4, 5, 4)
+                    };
+
+                    Grid gm = new Grid();
+                    gm.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    gm.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    TextBlock txtMembro = new TextBlock
+                    {
+                        Text = ehCoringa ? $"{pos + 1}º  ★ CORINGA" : $"{pos + 1}º  {membro.Nome}",
+                        FontSize = 13,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = new SolidColorBrush(ehCoringa ? Color.FromRgb(216, 38, 29) : Color.FromRgb(51, 51, 51)),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 0, 4, 0)
+                    };
+                    Grid.SetColumn(txtMembro, 0);
+                    gm.Children.Add(txtMembro);
+
+                    StackPanel acoes = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+                    Button btnSubir = new Button
+                    {
+                        Content = "↑",
+                        Width = 22,
+                        Height = 22,
+                        FontSize = 12,
+                        Background = new SolidColorBrush(Color.FromRgb(0, 148, 217)),
+                        Foreground = new SolidColorBrush(Colors.White),
+                        BorderThickness = new Thickness(0),
+                        Margin = new Thickness(0, 0, 2, 0),
+                        Cursor = Cursors.Hand,
+                        IsEnabled = pos > 0,
+                        Opacity = pos > 0 ? 1.0 : 0.35,
+                        ToolTip = "Subir na ordem",
+                        Style = null
+                    };
+                    btnSubir.Click += (s, ev) =>
+                    {
+                        var temp = membrosEquipesEdicao[indiceEquipe][posicaoAtual - 1];
+                        membrosEquipesEdicao[indiceEquipe][posicaoAtual - 1] = membrosEquipesEdicao[indiceEquipe][posicaoAtual];
+                        membrosEquipesEdicao[indiceEquipe][posicaoAtual] = temp;
+                        RenderizarMontagemEquipesUI();
+                    };
+                    acoes.Children.Add(btnSubir);
+
+                    Button btnDescer = new Button
+                    {
+                        Content = "↓",
+                        Width = 22,
+                        Height = 22,
+                        FontSize = 12,
+                        Background = new SolidColorBrush(Color.FromRgb(0, 148, 217)),
+                        Foreground = new SolidColorBrush(Colors.White),
+                        BorderThickness = new Thickness(0),
+                        Margin = new Thickness(0, 0, 2, 0),
+                        Cursor = Cursors.Hand,
+                        IsEnabled = pos < listaMembros.Count - 1,
+                        Opacity = pos < listaMembros.Count - 1 ? 1.0 : 0.35,
+                        ToolTip = "Descer na ordem",
+                        Style = null
+                    };
+                    btnDescer.Click += (s, ev) =>
+                    {
+                        var temp = membrosEquipesEdicao[indiceEquipe][posicaoAtual + 1];
+                        membrosEquipesEdicao[indiceEquipe][posicaoAtual + 1] = membrosEquipesEdicao[indiceEquipe][posicaoAtual];
+                        membrosEquipesEdicao[indiceEquipe][posicaoAtual] = temp;
+                        RenderizarMontagemEquipesUI();
+                    };
+                    acoes.Children.Add(btnDescer);
+
+                    Button btnRemover = new Button
+                    {
+                        Content = "✕",
+                        Width = 22,
+                        Height = 22,
+                        FontSize = 11,
+                        Background = new SolidColorBrush(Color.FromRgb(216, 38, 29)),
+                        Foreground = new SolidColorBrush(Colors.White),
+                        BorderThickness = new Thickness(0),
+                        Cursor = Cursors.Hand,
+                        ToolTip = "Remover da equipe",
+                        Style = null
+                    };
+                    btnRemover.Click += (s, ev) =>
+                    {
+                        membrosEquipesEdicao[indiceEquipe].RemoveAt(posicaoAtual);
+                        RenderizarMontagemEquipesUI();
+                    };
+                    acoes.Children.Add(btnRemover);
+
+                    Grid.SetColumn(acoes, 1);
+                    gm.Children.Add(acoes);
+
+                    linhaMembro.Child = gm;
+                    paineisEquipes[eq].Children.Add(linhaMembro);
+                }
+            }
+        }
+
+        private void SortearOrdemEquipesInterno()
+        {
+            for (int eq = 0; eq < 4; eq++)
+            {
+                var lista = membrosEquipesEdicao[eq];
+                for (int i = lista.Count - 1; i > 0; i--)
+                {
+                    int j = random.Next(i + 1);
+                    (lista[i], lista[j]) = (lista[j], lista[i]);
+                }
+            }
+
+            ordemFoiSorteadaNaEdicao = true;
+            RenderizarMontagemEquipesUI();
+        }
+
+        private void BtnAdicionarCoringa_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button btn || !int.TryParse(btn.Tag?.ToString(), out int indiceEquipe)) return;
+            if (indiceEquipe < 0 || indiceEquipe >= 4) return;
+
+            int turmaId = (ComboTurmaFormacao.SelectedItem as Turma)?.Id ?? 0;
+            membrosEquipesEdicao[indiceEquipe].Add(new Aluno
+            {
+                Id = 0,
+                TurmaId = turmaId,
+                NumeroChamada = 0,
+                Nome = "CORINGA"
+            });
+
+            ordemFoiSorteadaNaEdicao = false;
+            RenderizarMontagemEquipesUI();
+        }
+
+        private async void BtnSortearOrdemEquipes_Click(object sender, RoutedEventArgs e)
+        {
+            int totalAlocados = membrosEquipesEdicao.Sum(l => l.Count);
+            if (totalAlocados == 0)
+            {
+                await MostrarAlerta("Adicione os alunos nas equipes antes de sortear a ordem dos representantes.", "Aviso");
+                return;
+            }
+
+            SortearOrdemEquipesInterno();
+            await MostrarAlerta("Ordem aleatória dos representantes sorteada! Clique em \"SALVAR FORMAÇÃO\" para fixá-la.", "Pronto");
+        }
+
+        private async void BtnLimparMembrosEquipes_Click(object sender, RoutedEventArgs e)
+        {
+            if (membrosEquipesEdicao.Sum(l => l.Count) == 0) return;
+
+            MessageBoxResult confirmar = await MostrarAlerta(
+                "Deseja devolver todos os alunos para a lista de disponíveis?",
+                "Atenção",
+                MessageBoxButton.YesNo);
+
+            if (confirmar == MessageBoxResult.Yes)
+            {
+                for (int i = 0; i < 4; i++) membrosEquipesEdicao[i].Clear();
+                ordemFoiSorteadaNaEdicao = false;
+                RenderizarMontagemEquipesUI();
+            }
+        }
+
+        private async void BtnSalvarFormacao_Click(object sender, RoutedEventArgs e)
+        {
+            if (ComboTurmaFormacao.SelectedItem is not Turma turma)
+            {
+                await MostrarAlerta("Selecione uma turma para a formação.", "Aviso");
+                return;
+            }
+
+            string codigo = TxtCodigoFormacao.Text.Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(codigo))
+            {
+                await MostrarAlerta("Digite o código da formação (ex: 9-T3-JPR01).", "Aviso");
+                return;
+            }
+
+            int totalAlocados = membrosEquipesEdicao.Sum(l => l.Count);
+            if (totalAlocados == 0)
+            {
+                await MostrarAlerta("Aloque pelo menos um aluno nas equipes antes de salvar.", "Aviso");
+                return;
+            }
+
+            if (membrosEquipesEdicao.Any(l => l.Count(a => !a.EhCoringa) == 0))
+            {
+                await MostrarAlerta("Todas as 4 equipes precisam ter pelo menos um aluno cadastrado antes de salvar.", "Aviso");
+                return;
+            }
+
+            // Regra: todas as 4 equipes precisam ter exatamente o mesmo número de membros
+            int maxMembros = membrosEquipesEdicao.Max(l => l.Count);
+            int minMembros = membrosEquipesEdicao.Min(l => l.Count);
+            if (minMembros != maxMembros)
+            {
+                MessageBoxResult completar = await MostrarAlerta(
+                    $"Todas as equipes precisam ter o mesmo número de membros!\n\n" +
+                    $"Atual: Eq 1 ({membrosEquipesEdicao[0].Count}) | Eq 2 ({membrosEquipesEdicao[1].Count}) | Eq 3 ({membrosEquipesEdicao[2].Count}) | Eq 4 ({membrosEquipesEdicao[3].Count}).\n\n" +
+                    $"Deseja completar automaticamente as equipes menores com CORINGA(s) para que todas fiquem com {maxMembros} membros?",
+                    "Equipes Desiguais",
+                    MessageBoxButton.YesNo);
+
+                if (completar != MessageBoxResult.Yes) return;
+
+                for (int eq = 0; eq < 4; eq++)
+                {
+                    while (membrosEquipesEdicao[eq].Count < maxMembros)
+                    {
+                        membrosEquipesEdicao[eq].Add(new Aluno
+                        {
+                            Id = 0,
+                            TurmaId = turma.Id,
+                            NumeroChamada = 0,
+                            Nome = "CORINGA"
+                        });
+                    }
+                }
+
+                ordemFoiSorteadaNaEdicao = false;
+                RenderizarMontagemEquipesUI();
+            }
+
+            if (!ordemFoiSorteadaNaEdicao)
+            {
+                MessageBoxResult sortearAgora = await MostrarAlerta(
+                    "A ordem aleatória dos representantes ainda não foi sorteada após as alterações.\n\nDeseja sortear agora antes de salvar? (Clicando em NÃO, a ordem atual será mantida.)",
+                    "Ordem dos Representantes",
+                    MessageBoxButton.YesNoCancel);
+
+                if (sortearAgora == MessageBoxResult.Cancel) return;
+                if (sortearAgora == MessageBoxResult.Yes)
+                {
+                    SortearOrdemEquipesInterno();
+                }
+            }
+
+            string[] nomes =
+            {
+                string.IsNullOrWhiteSpace(TxtFormNomeEq1.Text) ? "Equipe 1" : TxtFormNomeEq1.Text.Trim(),
+                string.IsNullOrWhiteSpace(TxtFormNomeEq2.Text) ? "Equipe 2" : TxtFormNomeEq2.Text.Trim(),
+                string.IsNullOrWhiteSpace(TxtFormNomeEq3.Text) ? "Equipe 3" : TxtFormNomeEq3.Text.Trim(),
+                string.IsNullOrWhiteSpace(TxtFormNomeEq4.Text) ? "Equipe 4" : TxtFormNomeEq4.Text.Trim()
+            };
+
+            string[] cores =
+            {
+                ObterCorEquipeFormacao(0).ToString(),
+                ObterCorEquipeFormacao(1).ToString(),
+                ObterCorEquipeFormacao(2).ToString(),
+                ObterCorEquipeFormacao(3).ToString()
+            };
+
+            var membrosParaSalvar = new List<(int IndiceEquipe, int? AlunoId, int OrdemSorteada)>();
+            for (int eq = 0; eq < 4; eq++)
+            {
+                for (int pos = 0; pos < membrosEquipesEdicao[eq].Count; pos++)
+                {
+                    int? alunoId = membrosEquipesEdicao[eq][pos].EhCoringa ? null : membrosEquipesEdicao[eq][pos].Id;
+                    membrosParaSalvar.Add((eq, alunoId, pos + 1));
+                }
+            }
+
+            int idParaSalvar = formacaoEditandoId;
+            int turmaId = turma.Id;
+
+            MostrarLoading($"Salvando formação {codigo}...");
+            try
+            {
+                var resultado = await Task.Run(() =>
+                    RepositorioTurmasEquipes.SalvarFormacao(idParaSalvar, codigo, turmaId, nomes, cores, membrosParaSalvar));
+
+                if (!resultado.Sucesso)
+                {
+                    OcultarLoading();
+                    await MostrarAlerta(resultado.Erro, "Aviso");
+                    return;
+                }
+
+                var formacoesAtualizadas = await Task.Run(() => RepositorioTurmasEquipes.ListarFormacoes());
+                OcultarLoading();
+
+                formacaoEditandoId = resultado.Id;
+                ordemFoiSorteadaNaEdicao = true;
+                ComboTurmaFormacao.IsEnabled = false;
+                TxtCodigoFormacao.Text = codigo;
+
+                AtualizarComboFormacoes(formacoesAtualizadas, resultado.Id);
+                await MostrarAlerta($"Formação \"{codigo}\" salva com sucesso!", "Sucesso");
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao salvar formação.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void BtnExcluirFormacao_Click(object sender, RoutedEventArgs e)
+        {
+            if (ComboFormacaoEquipes.SelectedItem is not FormacaoEquipes formacao) return;
+
+            MessageBoxResult confirmar = await MostrarAlerta(
+                $"Tem certeza que deseja excluir a formação \"{formacao.Codigo}\" (Turma {formacao.NomeTurma})?\n\nAs sessões e registros de faltas vinculados a ela também serão apagados.",
+                "Atenção",
+                MessageBoxButton.YesNo);
+
+            if (confirmar != MessageBoxResult.Yes) return;
+
+            MostrarLoading($"Excluindo formação {formacao.Codigo}...");
+            try
+            {
+                await Task.Run(() => RepositorioTurmasEquipes.ExcluirFormacao(formacao.Id));
+                var restantes = await Task.Run(() => RepositorioTurmasEquipes.ListarFormacoes());
+                OcultarLoading();
+
+                if (restantes.Count > 0)
+                {
+                    AtualizarComboFormacoes(restantes, restantes[0].Id);
+                    await CarregarFormacaoExistenteAsync(restantes[0].Id);
+                }
+                else
+                {
+                    AtualizarComboFormacoes(restantes, null);
+                    await IniciarNovaFormacaoAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao excluir formação.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        // ==================== REPRESENTANTES DA RODADA E CHAMADA (v1.1.0 - Etapa 3) ====================
+
+        private FormacaoMembroInfo? ObterRepresentanteAtualEquipe(int indiceEquipe)
+        {
+            if (formacaoAtual == null || indiceEquipe < 0 || indiceEquipe > 3) return null;
+
+            var membrosEq = formacaoAtual.Membros
+                .Where(m => m.IndiceEquipe == indiceEquipe)
+                .OrderBy(m => m.OrdemSorteada)
+                .ToList();
+
+            if (membrosEq.Count == 0) return null;
+
+            int indiceNaFila = indexPerguntaAtual % membrosEq.Count;
+            return membrosEq[indiceNaFila];
+        }
+
+        private void AplicarEstiloRepresentantePopup(int indiceEquipe, FormacaoMembroInfo? representante)
+        {
+            Color corEquipe = coresEquipes[indiceEquipe];
+            SolidColorBrush corContraste = ObterCorContraste(corEquipe);
+
+            BordaPopupRep.Background = new SolidColorBrush(Color.FromArgb(235, corEquipe.R, corEquipe.G, corEquipe.B));
+            TxtPopupRepCabecalho.Foreground = corContraste;
+
+            if (representante == null)
+            {
+                TxtPopupRepCabecalho.Text = nomesEquipes[indiceEquipe].ToUpper();
+                BordaPopupRepStatus.Background = Brushes.Transparent;
+                BordaPopupRepStatus.Padding = new Thickness(0);
+                TxtPopupRepNome.Text = "-";
+                TxtPopupRepNome.Foreground = corContraste;
+                return;
+            }
+
+            TxtPopupRepCabecalho.Text = $"{nomesEquipes[indiceEquipe].ToUpper()}  •  {representante.OrdemSorteada}º";
+
+            if (representante.EhCoringa)
+            {
+                BordaPopupRepStatus.Background = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255));
+                BordaPopupRepStatus.Padding = new Thickness(6, 2, 6, 2);
+                TxtPopupRepNome.Text = "★ CORINGA";
+                TxtPopupRepNome.Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 161));
+            }
+            else if (faltasSessaoAtual.TryGetValue(representante.AlunoId, out bool ehJustificada))
+            {
+                if (ehJustificada)
+                {
+                    BordaPopupRepStatus.Background = new SolidColorBrush(Color.FromArgb(235, 235, 244, 250));
+                    BordaPopupRepStatus.Padding = new Thickness(6, 2, 6, 2);
+                    TxtPopupRepNome.Text = $"{representante.NomeAluno} (JUSTIFICADA)";
+                    TxtPopupRepNome.Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 161));
+                }
+                else
+                {
+                    BordaPopupRepStatus.Background = new SolidColorBrush(Color.FromArgb(235, 255, 240, 240));
+                    BordaPopupRepStatus.Padding = new Thickness(6, 2, 6, 2);
+                    TxtPopupRepNome.Text = $"{representante.NomeAluno} (FALTOU)";
+                    TxtPopupRepNome.Foreground = new SolidColorBrush(Color.FromRgb(216, 38, 29));
+                }
+            }
+            else
+            {
+                BordaPopupRepStatus.Background = Brushes.Transparent;
+                BordaPopupRepStatus.Padding = new Thickness(0);
+                TxtPopupRepNome.Text = representante.NomeAluno;
+                TxtPopupRepNome.Foreground = corContraste;
+            }
+        }
+
+        private void AtualizarRepresentantesUI()
+        {
+            Border[] bordasPlacar = { BordaPlacarEq1, BordaPlacarEq2, BordaPlacarEq3, BordaPlacarEq4 };
+            FecharDropdownRepresentante();
+
+            if (formacaoAtual == null)
+            {
+                TxtAvisoRepresentantesVinheta.Visibility = Visibility.Collapsed;
+                BtnChamadaJogo.Visibility = Visibility.Collapsed;
+
+                foreach (var bp in bordasPlacar)
+                {
+                    bp.Cursor = Cursors.Arrow;
+                    bp.ToolTip = null;
+                }
+                return;
+            }
+
+            TxtAvisoRepresentantesVinheta.Visibility = Visibility.Visible;
+            BtnChamadaJogo.Visibility = Visibility.Visible;
+            TxtBtnChamadaJogo.Text = $"CHAMADA ({dataSessaoAtual})";
+
+            foreach (var bp in bordasPlacar)
+            {
+                bp.Cursor = Cursors.Hand;
+                bp.ToolTip = "Clique para ver o representante desta rodada";
+            }
+        }
+
+        private bool EhFilhoDe(DependencyObject? origem, params DependencyObject[] alvos)
+        {
+            DependencyObject? atual = origem;
+            while (atual != null)
+            {
+                foreach (var alvo in alvos)
+                {
+                    if (ReferenceEquals(atual, alvo)) return true;
+                }
+
+                atual = atual is Visual
+                    ? VisualTreeHelper.GetParent(atual)
+                    : LogicalTreeHelper.GetParent(atual);
+            }
+            return false;
+        }
+
+        private void BtnAbrirChamadaJogo_Click(object sender, RoutedEventArgs e)
+        {
+            AbrirChamada();
+        }
+
+        private async void AbrirChamada()
+        {
+            if (formacaoAtual == null || sessaoAtualId <= 0)
+            {
+                await MostrarAlerta("A chamada está disponível apenas em partidas vinculadas a uma formação de equipes.", "Aviso");
+                return;
+            }
+
+            if (janelaChamada == null)
+            {
+                janelaChamada = new JanelaChamada(novasFaltas =>
+                {
+                    faltasSessaoAtual = novasFaltas;
+                    AtualizarRepresentantesUI();
+                })
+                {
+                    Owner = this
+                };
+                ConfigurarPersistenciaPosicao(janelaChamada, "Pos_Chamada");
+            }
+
+            janelaChamada.CarregarDados(
+                formacaoAtual,
+                nomesEquipes,
+                coresEquipes,
+                sessaoAtualId,
+                dataSessaoAtual,
+                faltasSessaoAtual);
+
+            if (janelaChamada.IsVisible)
+            {
+                janelaChamada.Activate();
+            }
+            else
+            {
+                janelaChamada.Show();
+            }
+        }
+
+        // ==================== TELA RESULTADOS / LOG POR DATAS (ETAPA 4) ====================
+
+        private bool carregandoComboResultados = false;
+        private FormacaoEquipes? formacaoResultadosAtual = null;
+        private List<SessaoResultadoInfo> sessoesResultadosAtuais = new List<SessaoResultadoInfo>();
+
+        private async void Nav_ParaResultados(object sender, RoutedEventArgs e)
+        {
+            OcultarTodasTelas();
+            TelaResultados.Visibility = Visibility.Visible;
+            PainelResultadosConteudo.Children.Clear();
+            formacaoResultadosAtual = null;
+            sessoesResultadosAtuais = new List<SessaoResultadoInfo>();
+
+            MostrarLoading("Carregando formações...");
+            List<FormacaoEquipes> formacoes;
+            try
+            {
+                formacoes = await Task.Run(() => RepositorioTurmasEquipes.ListarFormacoes());
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao carregar formações.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            finally
+            {
+                OcultarLoading();
+            }
+
+            carregandoComboResultados = true;
+            ComboFormacaoResultados.ItemsSource = formacoes;
+            if (formacoes.Count > 0)
+            {
+                ComboFormacaoResultados.SelectedIndex = 0;
+            }
+            carregandoComboResultados = false;
+
+            if (formacoes.Count == 0)
+            {
+                PainelResultadosConteudo.Children.Add(CriarAvisoVazioResultados("Nenhuma formação cadastrada ainda. Crie uma formação em 'Gerenciar Equipes' e jogue uma partida vinculada a ela."));
+                return;
+            }
+
+            await CarregarResultadosFormacaoAsync(formacoes[0].Id);
+        }
+
+        private async void ComboFormacaoResultados_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (carregandoComboResultados) return;
+            if (ComboFormacaoResultados.SelectedItem is FormacaoEquipes selecionada && selecionada.Id > 0)
+            {
+                await CarregarResultadosFormacaoAsync(selecionada.Id);
+            }
+        }
+
+        private async void BtnAtualizarResultados_Click(object sender, RoutedEventArgs e)
+        {
+            if (ComboFormacaoResultados.SelectedItem is FormacaoEquipes selecionada && selecionada.Id > 0)
+            {
+                await CarregarResultadosFormacaoAsync(selecionada.Id);
+            }
+        }
+
+        private async Task CarregarResultadosFormacaoAsync(int formacaoId)
+        {
+            MostrarLoading("Calculando resultados e faltas...");
+            FormacaoEquipes? formacao;
+            List<SessaoResultadoInfo> sessoes;
+
+            try
+            {
+                (formacao, sessoes) = await Task.Run(() =>
+                {
+                    var f = RepositorioTurmasEquipes.ObterFormacaoCompleta(formacaoId);
+                    var s = RepositorioTurmasEquipes.ListarSessoesComFaltasPorFormacao(formacaoId);
+                    return (f, s);
+                });
+            }
+            catch (Exception ex)
+            {
+                OcultarLoading();
+                await MostrarAlerta($"Erro ao carregar resultados.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            finally
+            {
+                OcultarLoading();
+            }
+
+            if (formacao == null)
+            {
+                formacaoResultadosAtual = null;
+                sessoesResultadosAtuais = new List<SessaoResultadoInfo>();
+                PainelResultadosConteudo.Children.Clear();
+                PainelResultadosConteudo.Children.Add(CriarAvisoVazioResultados("Formação não encontrada."));
+                return;
+            }
+
+            formacaoResultadosAtual = formacao;
+            sessoesResultadosAtuais = sessoes;
+            RenderizarResultadosUI(formacao, sessoes);
+        }
+
+        private Color ObterCorEquipeHexSeguro(string hex, int indiceFallback)
+        {
+            try
+            {
+                return (Color)ColorConverter.ConvertFromString(hex);
+            }
+            catch
+            {
+                return indiceFallback switch
+                {
+                    0 => Color.FromRgb(227, 38, 46),
+                    1 => Color.FromRgb(0, 148, 217),
+                    2 => Color.FromRgb(39, 174, 96),
+                    _ => Color.FromRgb(255, 212, 42)
+                };
+            }
+        }
+
+        private string FormatarPontos(int valor) => valor == 1 ? "1 ponto" : $"{valor} pontos";
+
+        private Border CriarAvisoVazioResultados(string mensagem)
+        {
+            return new Border
+            {
+                Background = new SolidColorBrush(Colors.White),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0, 110, 161)),
+                BorderThickness = new Thickness(5, 0, 0, 0),
+                Padding = new Thickness(18, 16, 18, 16),
+                Margin = new Thickness(0, 8, 0, 8),
+                Child = new TextBlock
+                {
+                    Text = mensagem,
+                    FontSize = 16,
+                    Foreground = new SolidColorBrush(Color.FromRgb(51, 51, 51)),
+                    TextWrapping = TextWrapping.Wrap
+                }
+            };
+        }
+
+        private TextBlock CriarCabecalhoSecaoResultados(string titulo)
+        {
+            return new TextBlock
+            {
+                Text = titulo,
+                FontSize = 20,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 161)),
+                Margin = new Thickness(0, 14, 0, 8)
+            };
+        }
+
+        private void RenderizarResultadosUI(FormacaoEquipes formacao, List<SessaoResultadoInfo> sessoes)
+        {
+            PainelResultadosConteudo.Children.Clear();
+
+            Color[] cores = new Color[4];
+            for (int eq = 0; eq < 4; eq++)
+            {
+                cores[eq] = ObterCorEquipeHexSeguro(formacao.CoresEquipes[eq], eq);
+            }
+
+            if (sessoes.Count == 0)
+            {
+                PainelResultadosConteudo.Children.Add(CriarAvisoVazioResultados(
+                    $"Ainda não há nenhuma data/sessão jogada para {formacao.Codigo} (Turma {formacao.NomeTurma}).\nInicie uma partida vinculada a esta formação para gerar o log."));
+                return;
+            }
+
+            // Agrupa membros reais (sem Coringa) por equipe
+            var membrosPorEquipe = new List<FormacaoMembroInfo>[4];
+            for (int eq = 0; eq < 4; eq++)
+            {
+                membrosPorEquipe[eq] = formacao.Membros
+                    .Where(m => m.IndiceEquipe == eq && !m.EhCoringa)
+                    .OrderBy(m => m.NumeroChamada > 0 ? m.NumeroChamada : int.MaxValue)
+                    .ThenBy(m => m.NomeAluno)
+                    .ToList();
+            }
+
+            // Verifica se alguma data aparece mais de uma vez para numerar Sessão 1, Sessão 2...
+            var contagemPorData = sessoes
+                .GroupBy(s => s.DataSessao)
+                .ToDictionary(g => g.Key, g => g.Count());
+            var indicePorData = new Dictionary<string, int>();
+
+            // ==================== 1. HISTÓRICO POR DATAS ====================
+            PainelResultadosConteudo.Children.Add(CriarCabecalhoSecaoResultados("1. HISTÓRICO POR DATA"));
+
+            int[] totaisEquipes = new int[4];
+
+            foreach (var sessao in sessoes)
+            {
+                indicePorData.TryGetValue(sessao.DataSessao, out int numNaData);
+                numNaData++;
+                indicePorData[sessao.DataSessao] = numNaData;
+
+                string rotuloData = contagemPorData[sessao.DataSessao] > 1
+                    ? $"{sessao.DataSessao} (Sessão {numNaData})"
+                    : sessao.DataSessao;
+                string tituloData = $"DIA {rotuloData}";
+
+                Border cardData = new Border
+                {
+                    Background = new SolidColorBrush(Colors.White),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(0, 110, 161)),
+                    BorderThickness = new Thickness(5, 0, 0, 0),
+                    Padding = new Thickness(14, 12, 14, 12),
+                    Margin = new Thickness(0, 0, 0, 10)
+                };
+
+                StackPanel corpoData = new StackPanel();
+
+                Grid cabecalhoData = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+                cabecalhoData.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                cabecalhoData.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                TextBlock txtTituloData = new TextBlock
+                {
+                    Text = tituloData,
+                    FontSize = 17,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 161)),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(txtTituloData, 0);
+
+                var sessaoLocal = sessao;
+                string rotuloLocal = rotuloData;
+
+                Button btnEditarFaltas = new Button
+                {
+                    Content = "EDITAR FALTAS",
+                    Background = new SolidColorBrush(Color.FromRgb(0, 110, 161)),
+                    Foreground = Brushes.White,
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(12, 5, 12, 5),
+                    FontSize = 12,
+                    FontWeight = FontWeights.Bold,
+                    Cursor = Cursors.Hand,
+                    Style = null,
+                    ToolTip = "Editar faltas e justificativas desta data"
+                };
+                btnEditarFaltas.Click += (s, ev) => EditarFaltasSessaoHistorico(formacao, sessaoLocal, rotuloLocal);
+                Grid.SetColumn(btnEditarFaltas, 1);
+
+                cabecalhoData.Children.Add(txtTituloData);
+                cabecalhoData.Children.Add(btnEditarFaltas);
+                corpoData.Children.Add(cabecalhoData);
+
+                for (int eq = 0; eq < 4; eq++)
+                {
+                    int ptsDia = sessao.PontosEquipes[eq];
+                    totaisEquipes[eq] += ptsDia;
+
+                    Border linhaEq = new Border
+                    {
+                        Background = new SolidColorBrush(eq % 2 == 0 ? Color.FromRgb(248, 250, 252) : Colors.White),
+                        BorderBrush = new SolidColorBrush(cores[eq]),
+                        BorderThickness = new Thickness(5, 0, 0, 0),
+                        Padding = new Thickness(10, 7, 10, 7),
+                        Margin = new Thickness(0, 0, 0, 5)
+                    };
+
+                    TextBlock txtLinha = new TextBlock
+                    {
+                        FontSize = 14,
+                        TextWrapping = TextWrapping.Wrap,
+                        Foreground = new SolidColorBrush(Color.FromRgb(51, 51, 51))
+                    };
+
+                    txtLinha.Inlines.Add(new System.Windows.Documents.Run($"{formacao.NomesEquipes[eq]}: ")
+                    {
+                        FontWeight = FontWeights.Bold
+                    });
+                    txtLinha.Inlines.Add(new System.Windows.Documents.Run(FormatarPontos(ptsDia))
+                    {
+                        FontWeight = FontWeights.Bold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 161))
+                    });
+                    txtLinha.Inlines.Add(new System.Windows.Documents.Run("   |   Alunos faltantes: ")
+                    {
+                        Foreground = new SolidColorBrush(Color.FromRgb(90, 90, 90))
+                    });
+
+                    var faltantesEqNoDia = membrosPorEquipe[eq]
+                        .Where(m => sessao.Faltas.ContainsKey(m.AlunoId))
+                        .ToList();
+
+                    if (faltantesEqNoDia.Count == 0)
+                    {
+                        txtLinha.Inlines.Add(new System.Windows.Documents.Run("Nenhum")
+                        {
+                            Foreground = new SolidColorBrush(Color.FromRgb(120, 120, 120))
+                        });
+                    }
+                    else
+                    {
+                        for (int i = 0; i < faltantesEqNoDia.Count; i++)
+                        {
+                            if (i > 0)
+                            {
+                                txtLinha.Inlines.Add(new System.Windows.Documents.Run(", "));
+                            }
+
+                            var aluno = faltantesEqNoDia[i];
+                            bool justificada = sessao.Faltas[aluno.AlunoId];
+                            string textoAluno = justificada
+                                ? $"{aluno.NomeAluno} (Justificada)"
+                                : aluno.NomeAluno;
+
+                            txtLinha.Inlines.Add(new System.Windows.Documents.Run(textoAluno)
+                            {
+                                FontWeight = FontWeights.Bold,
+                                Foreground = new SolidColorBrush(justificada
+                                    ? Color.FromRgb(0, 110, 161)
+                                    : Color.FromRgb(216, 38, 29))
+                            });
+                        }
+                    }
+
+                    linhaEq.Child = txtLinha;
+                    corpoData.Children.Add(linhaEq);
+                }
+
+                cardData.Child = corpoData;
+                PainelResultadosConteudo.Children.Add(cardData);
+            }
+
+            // ==================== 2. TOTAL ACUMULADO POR EQUIPE ====================
+            PainelResultadosConteudo.Children.Add(CriarCabecalhoSecaoResultados("2. TOTAL ACUMULADO POR EQUIPE"));
+
+            UniformGrid gridTotais = new UniformGrid
+            {
+                Columns = 4,
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+
+            for (int eq = 0; eq < 4; eq++)
+            {
+                Border cardTotal = new Border
+                {
+                    Background = new SolidColorBrush(Colors.White),
+                    BorderBrush = new SolidColorBrush(cores[eq]),
+                    BorderThickness = new Thickness(0, 5, 0, 0),
+                    Padding = new Thickness(12, 12, 12, 12),
+                    Margin = new Thickness(0, 0, eq < 3 ? 8 : 0, 0)
+                };
+
+                StackPanel pilhaTotal = new StackPanel();
+                pilhaTotal.Children.Add(new TextBlock
+                {
+                    Text = formacao.NomesEquipes[eq],
+                    FontSize = 15,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(51, 51, 51)),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 6)
+                });
+                pilhaTotal.Children.Add(new TextBlock
+                {
+                    Text = FormatarPontos(totaisEquipes[eq]),
+                    FontSize = 24,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 161))
+                });
+                pilhaTotal.Children.Add(new TextBlock
+                {
+                    Text = "Nota cheia dos presentes",
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(Color.FromRgb(110, 110, 110)),
+                    Margin = new Thickness(0, 4, 0, 0)
+                });
+
+                cardTotal.Child = pilhaTotal;
+                gridTotais.Children.Add(cardTotal);
+            }
+
+            PainelResultadosConteudo.Children.Add(gridTotais);
+
+            // ==================== 3. PONTUAÇÃO INDIVIDUAL DOS ALUNOS FALTANTES ====================
+            PainelResultadosConteudo.Children.Add(CriarCabecalhoSecaoResultados("3. PONTUAÇÃO INDIVIDUAL DOS ALUNOS FALTANTES (POR EQUIPE)"));
+
+            for (int eq = 0; eq < 4; eq++)
+            {
+                Border cardEqFaltantes = new Border
+                {
+                    Background = new SolidColorBrush(Colors.White),
+                    BorderBrush = new SolidColorBrush(cores[eq]),
+                    BorderThickness = new Thickness(5, 0, 0, 0),
+                    Padding = new Thickness(14, 10, 14, 10),
+                    Margin = new Thickness(0, 0, 0, 10)
+                };
+
+                StackPanel pilhaEq = new StackPanel();
+                pilhaEq.Children.Add(new TextBlock
+                {
+                    Text = $"{formacao.NomesEquipes[eq]}   •   Total da equipe: {FormatarPontos(totaisEquipes[eq])}",
+                    FontSize = 16,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(51, 51, 51)),
+                    Margin = new Thickness(0, 0, 0, 8)
+                });
+
+                bool teveAlgumFaltante = false;
+
+                foreach (var aluno in membrosPorEquipe[eq])
+                {
+                    int qtdInjustificadas = 0;
+                    int qtdJustificadas = 0;
+                    int pontosIndividuais = 0;
+                    int pontosDescontados = 0;
+
+                    foreach (var sessao in sessoes)
+                    {
+                        int ptsDia = sessao.PontosEquipes[eq];
+                        if (sessao.Faltas.TryGetValue(aluno.AlunoId, out bool justificada))
+                        {
+                            if (justificada)
+                            {
+                                qtdJustificadas++;
+                                pontosIndividuais += ptsDia; // Falta justificada recebe os pontos normalmente
+                            }
+                            else
+                            {
+                                qtdInjustificadas++;
+                                pontosDescontados += ptsDia; // Falta comum desconta os pontos do dia
+                            }
+                        }
+                        else
+                        {
+                            pontosIndividuais += ptsDia;
+                        }
+                    }
+
+                    if (qtdInjustificadas == 0 && qtdJustificadas == 0) continue;
+                    teveAlgumFaltante = true;
+
+                    bool sofreuDesconto = pontosDescontados > 0;
+                    bool temFaltaComum = qtdInjustificadas > 0;
+
+                    var partesDetalhe = new List<string>();
+                    if (qtdInjustificadas > 0)
+                    {
+                        string lblFalta = qtdInjustificadas == 1 ? "1 falta" : $"{qtdInjustificadas} faltas";
+                        partesDetalhe.Add(sofreuDesconto
+                            ? $"{lblFalta} (-{pontosDescontados} pts)"
+                            : $"{lblFalta} (0 pts no dia)");
+                    }
+                    if (qtdJustificadas > 0)
+                    {
+                        string lblJust = qtdJustificadas == 1 ? "1 justificada" : $"{qtdJustificadas} justificadas";
+                        partesDetalhe.Add($"{lblJust} (sem desconto)");
+                    }
+
+                    string nomeExibicao = aluno.NumeroChamada > 0
+                        ? $"{aluno.NumeroChamada:D2}. {aluno.NomeAluno}"
+                        : aluno.NomeAluno;
+
+                    Border linhaAluno = new Border
+                    {
+                        Background = new SolidColorBrush(temFaltaComum
+                            ? Color.FromRgb(255, 240, 240)
+                            : Color.FromRgb(235, 244, 250)),
+                        BorderBrush = new SolidColorBrush(temFaltaComum
+                            ? Color.FromRgb(216, 38, 29)
+                            : Color.FromRgb(0, 110, 161)),
+                        BorderThickness = new Thickness(0, 0, 0, 1),
+                        Padding = new Thickness(10, 6, 10, 6),
+                        Margin = new Thickness(0, 0, 0, 4)
+                    };
+
+                    Grid gradeAluno = new Grid();
+                    gradeAluno.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    gradeAluno.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    StackPanel infoEsquerda = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                    infoEsquerda.Children.Add(new TextBlock
+                    {
+                        Text = nomeExibicao,
+                        FontSize = 14,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = new SolidColorBrush(temFaltaComum
+                            ? Color.FromRgb(216, 38, 29)
+                            : Color.FromRgb(0, 110, 161)),
+                        TextWrapping = TextWrapping.Wrap
+                    });
+                    infoEsquerda.Children.Add(new TextBlock
+                    {
+                        Text = string.Join("  •  ", partesDetalhe),
+                        FontSize = 12,
+                        Foreground = new SolidColorBrush(Color.FromRgb(85, 85, 85))
+                    });
+                    Grid.SetColumn(infoEsquerda, 0);
+
+                    TextBlock txtNotaFinal = new TextBlock
+                    {
+                        Text = FormatarPontos(pontosIndividuais),
+                        FontSize = 16,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = new SolidColorBrush(sofreuDesconto
+                            ? Color.FromRgb(216, 38, 29)
+                            : Color.FromRgb(0, 110, 161)),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(12, 0, 0, 0)
+                    };
+                    Grid.SetColumn(txtNotaFinal, 1);
+
+                    gradeAluno.Children.Add(infoEsquerda);
+                    gradeAluno.Children.Add(txtNotaFinal);
+                    linhaAluno.Child = gradeAluno;
+                    pilhaEq.Children.Add(linhaAluno);
+                }
+
+                if (!teveAlgumFaltante)
+                {
+                    pilhaEq.Children.Add(new TextBlock
+                    {
+                        Text = $"Nenhum aluno faltante nesta equipe — todos ficam com {FormatarPontos(totaisEquipes[eq])}.",
+                        FontSize = 14,
+                        Foreground = new SolidColorBrush(Color.FromRgb(100, 100, 100))
+                    });
+                }
+
+                cardEqFaltantes.Child = pilhaEq;
+                PainelResultadosConteudo.Children.Add(cardEqFaltantes);
+            }
+        }
+
+        private void EditarFaltasSessaoHistorico(FormacaoEquipes formacao, SessaoResultadoInfo sessao, string rotuloData)
+        {
+            Color[] cores = new Color[4];
+            for (int eq = 0; eq < 4; eq++)
+            {
+                cores[eq] = ObterCorEquipeHexSeguro(formacao.CoresEquipes[eq], eq);
+            }
+
+            var janelaEdicao = new JanelaChamada(novasFaltas =>
+            {
+                sessao.Faltas = novasFaltas;
+                RenderizarResultadosUI(formacao, sessoesResultadosAtuais);
+            }, fecharAoConcluir: true)
+            {
+                Owner = this,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+
+            janelaEdicao.CarregarDados(
+                formacao,
+                formacao.NomesEquipes,
+                cores,
+                sessao.SessaoId,
+                rotuloData,
+                sessao.Faltas);
+
+            janelaEdicao.ShowDialog();
+        }
+
+        private string SanitizarNomeArquivo(string texto)
+        {
+            char[] invalidos = System.IO.Path.GetInvalidFileNameChars();
+            var limpo = new System.Text.StringBuilder(texto.Length);
+            foreach (char c in texto)
+            {
+                limpo.Append(invalidos.Contains(c) ? '_' : c);
+            }
+            return limpo.ToString().Trim();
+        }
+
+        private string EscaparCsv(string valor)
+        {
+            if (string.IsNullOrEmpty(valor)) return "";
+            if (valor.Contains(';') || valor.Contains('"') || valor.Contains('\n') || valor.Contains('\r'))
+            {
+                return $"\"{valor.Replace("\"", "\"\"")}\"";
+            }
+            return valor;
+        }
+
+        private List<string> MontarRotulosDatasSessoes(List<SessaoResultadoInfo> sessoes)
+        {
+            var contagemPorData = sessoes
+                .GroupBy(s => s.DataSessao)
+                .ToDictionary(g => g.Key, g => g.Count());
+            var indicePorData = new Dictionary<string, int>();
+            var rotulos = new List<string>(sessoes.Count);
+
+            foreach (var sessao in sessoes)
+            {
+                indicePorData.TryGetValue(sessao.DataSessao, out int numNaData);
+                numNaData++;
+                indicePorData[sessao.DataSessao] = numNaData;
+
+                string rotulo = contagemPorData[sessao.DataSessao] > 1
+                    ? $"{sessao.DataSessao} (Sessão {numNaData})"
+                    : sessao.DataSessao;
+                rotulos.Add(rotulo);
+            }
+
+            return rotulos;
+        }
+
+        private string GerarTextoRelatorioResultados(FormacaoEquipes formacao, List<SessaoResultadoInfo> sessoes)
+        {
+            var sb = new System.Text.StringBuilder();
+            var rotulosDatas = MontarRotulosDatasSessoes(sessoes);
+
+            var membrosPorEquipe = new List<FormacaoMembroInfo>[4];
+            for (int eq = 0; eq < 4; eq++)
+            {
+                membrosPorEquipe[eq] = formacao.Membros
+                    .Where(m => m.IndiceEquipe == eq && !m.EhCoringa)
+                    .OrderBy(m => m.NumeroChamada > 0 ? m.NumeroChamada : int.MaxValue)
+                    .ThenBy(m => m.NomeAluno)
+                    .ToList();
+            }
+
+            sb.AppendLine("============================================================");
+            sb.AppendLine($"JPR DESKTOP — RELATÓRIO E LOG DE PONTUAÇÃO");
+            sb.AppendLine($"Formação: {formacao.Codigo}  |  Turma: {formacao.NomeTurma}");
+            sb.AppendLine($"Exportado em: {DateTime.Now:dd/MM/yyyy HH:mm}");
+            sb.AppendLine("============================================================");
+            sb.AppendLine();
+
+            // 1. HISTÓRICO POR DATA
+            sb.AppendLine("1. HISTÓRICO POR DATA");
+            sb.AppendLine("------------------------------------------------------------");
+
+            int[] totaisEquipes = new int[4];
+
+            for (int idx = 0; idx < sessoes.Count; idx++)
+            {
+                var sessao = sessoes[idx];
+                sb.AppendLine($"DIA {rotulosDatas[idx]}");
+
+                for (int eq = 0; eq < 4; eq++)
+                {
+                    int ptsDia = sessao.PontosEquipes[eq];
+                    totaisEquipes[eq] += ptsDia;
+
+                    var faltantesNoDia = membrosPorEquipe[eq]
+                        .Where(m => sessao.Faltas.ContainsKey(m.AlunoId))
+                        .Select(m => sessao.Faltas[m.AlunoId]
+                            ? $"{m.NomeAluno} (Justificada)"
+                            : m.NomeAluno)
+                        .ToList();
+
+                    string textoFaltantes = faltantesNoDia.Count == 0
+                        ? "Nenhum"
+                        : string.Join(", ", faltantesNoDia);
+
+                    sb.AppendLine($"  - {formacao.NomesEquipes[eq]}: {FormatarPontos(ptsDia)} | Alunos faltantes: {textoFaltantes}");
+                }
+
+                sb.AppendLine();
+            }
+
+            // 2. TOTAL ACUMULADO POR EQUIPE
+            sb.AppendLine("2. TOTAL ACUMULADO POR EQUIPE (NOTA CHEIA DOS PRESENTES)");
+            sb.AppendLine("------------------------------------------------------------");
+            for (int eq = 0; eq < 4; eq++)
+            {
+                sb.AppendLine($"  - {formacao.NomesEquipes[eq]}: {FormatarPontos(totaisEquipes[eq])}");
+            }
+            sb.AppendLine();
+
+            // 3. PONTUAÇÃO INDIVIDUAL DOS ALUNOS FALTANTES (POR EQUIPE)
+            sb.AppendLine("3. PONTUAÇÃO INDIVIDUAL DOS ALUNOS FALTANTES (POR EQUIPE)");
+            sb.AppendLine("------------------------------------------------------------");
+
+            for (int eq = 0; eq < 4; eq++)
+            {
+                sb.AppendLine($"{formacao.NomesEquipes[eq]} (Total da equipe: {FormatarPontos(totaisEquipes[eq])}):");
+                bool teveFaltante = false;
+
+                foreach (var aluno in membrosPorEquipe[eq])
+                {
+                    int qtdInjustificadas = 0;
+                    int qtdJustificadas = 0;
+                    int pontosIndividuais = 0;
+                    int pontosDescontados = 0;
+
+                    foreach (var sessao in sessoes)
+                    {
+                        int ptsDia = sessao.PontosEquipes[eq];
+                        if (sessao.Faltas.TryGetValue(aluno.AlunoId, out bool justificada))
+                        {
+                            if (justificada)
+                            {
+                                qtdJustificadas++;
+                                pontosIndividuais += ptsDia;
+                            }
+                            else
+                            {
+                                qtdInjustificadas++;
+                                pontosDescontados += ptsDia;
+                            }
+                        }
+                        else
+                        {
+                            pontosIndividuais += ptsDia;
+                        }
+                    }
+
+                    if (qtdInjustificadas == 0 && qtdJustificadas == 0) continue;
+                    teveFaltante = true;
+
+                    var detalhes = new List<string>();
+                    if (qtdInjustificadas > 0)
+                    {
+                        string lbl = qtdInjustificadas == 1 ? "1 falta" : $"{qtdInjustificadas} faltas";
+                        detalhes.Add(pontosDescontados > 0 ? $"{lbl}, -{pontosDescontados} pts" : $"{lbl}, 0 pts no dia");
+                    }
+                    if (qtdJustificadas > 0)
+                    {
+                        string lbl = qtdJustificadas == 1 ? "1 justificada" : $"{qtdJustificadas} justificadas";
+                        detalhes.Add($"{lbl}, sem desconto");
+                    }
+
+                    string nomeFmt = aluno.NumeroChamada > 0
+                        ? $"{aluno.NumeroChamada:D2}. {aluno.NomeAluno}"
+                        : aluno.NomeAluno;
+
+                    sb.AppendLine($"  - {nomeFmt}: {FormatarPontos(pontosIndividuais)} ({string.Join("; ", detalhes)})");
+                }
+
+                if (!teveFaltante)
+                {
+                    sb.AppendLine($"  - Nenhum aluno faltante (todos com {FormatarPontos(totaisEquipes[eq])}).");
+                }
+
+                sb.AppendLine();
+            }
+
+            return sb.ToString();
+        }
+
+        private string GerarCsvResultados(FormacaoEquipes formacao, List<SessaoResultadoInfo> sessoes)
+        {
+            var sb = new System.Text.StringBuilder();
+            var rotulosDatas = MontarRotulosDatasSessoes(sessoes);
+
+            // Cabeçalho
+            var colunasCabecalho = new List<string> { "Nº", "Aluno", "faltante", "Equipe" };
+            foreach (string rotulo in rotulosDatas)
+            {
+                colunasCabecalho.Add($"Dia {rotulo}");
+            }
+            colunasCabecalho.Add("Faltas Comuns");
+            colunasCabecalho.Add("Faltas Justificadas");
+            colunasCabecalho.Add("Total da Equipe");
+            colunasCabecalho.Add("Pontos Individuais");
+
+            sb.AppendLine(string.Join(";", colunasCabecalho.Select(EscaparCsv)));
+
+            int[] totaisEquipes = new int[4];
+            foreach (var sessao in sessoes)
+            {
+                for (int eq = 0; eq < 4; eq++)
+                {
+                    totaisEquipes[eq] += sessao.PontosEquipes[eq];
+                }
+            }
+
+            // Todos os alunos reais ordenados pelo número de chamada (pronto para colar na planilha de notas)
+            var todosAlunos = formacao.Membros
+                .Where(m => !m.EhCoringa)
+                .OrderBy(m => m.NumeroChamada > 0 ? m.NumeroChamada : int.MaxValue)
+                .ThenBy(m => m.NomeAluno)
+                .ToList();
+
+            foreach (var aluno in todosAlunos)
+            {
+                int eq = aluno.IndiceEquipe;
+                int qtdInjustificadas = 0;
+                int qtdJustificadas = 0;
+                int pontosIndividuais = 0;
+                var celulasDias = new List<string>(sessoes.Count);
+
+                foreach (var sessao in sessoes)
+                {
+                    int ptsDia = sessao.PontosEquipes[eq];
+                    if (sessao.Faltas.TryGetValue(aluno.AlunoId, out bool justificada))
+                    {
+                        if (justificada)
+                        {
+                            qtdJustificadas++;
+                            pontosIndividuais += ptsDia;
+                            celulasDias.Add($"{ptsDia} (JUSTIFICADA)");
+                        }
+                        else
+                        {
+                            qtdInjustificadas++;
+                            celulasDias.Add("FALTA (0)");
+                        }
+                    }
+                    else
+                    {
+                        pontosIndividuais += ptsDia;
+                        celulasDias.Add(ptsDia.ToString());
+                    }
+                }
+
+                // "sim" se tiver pelo menos 1 falta comum (que altera a nota); "não" se não faltou ou teve apenas justificada
+                string faltante = qtdInjustificadas > 0 ? "sim" : "não";
+
+                var linha = new List<string>
+                {
+                    aluno.NumeroChamada > 0 ? aluno.NumeroChamada.ToString() : "",
+                    aluno.NomeAluno,
+                    faltante,
+                    formacao.NomesEquipes[eq]
+                };
+
+                linha.AddRange(celulasDias);
+                linha.Add(qtdInjustificadas.ToString());
+                linha.Add(qtdJustificadas.ToString());
+                linha.Add(totaisEquipes[eq].ToString());
+                linha.Add(pontosIndividuais.ToString());
+
+                sb.AppendLine(string.Join(";", linha.Select(EscaparCsv)));
+            }
+
+            return sb.ToString();
+        }
+
+        private async void BtnExportarResultadosTxt_Click(object sender, RoutedEventArgs e)
+        {
+            if (formacaoResultadosAtual == null || sessoesResultadosAtuais.Count == 0)
+            {
+                await MostrarAlerta("Não há nenhuma sessão jogada nesta formação para exportar.", "Aviso");
+                return;
+            }
+
+            string nomeSugerido = SanitizarNomeArquivo($"JPR_Log_{formacaoResultadosAtual.Codigo}_Turma_{formacaoResultadosAtual.NomeTurma}") + ".txt";
+            var dialog = new SaveFileDialog
+            {
+                Title = "Exportar Relatório de Pontuação (.txt)",
+                Filter = "Arquivo de Texto (*.txt)|*.txt",
+                FileName = nomeSugerido
+            };
+
+            if (dialog.ShowDialog() != true) return;
+
+            try
+            {
+                string conteudo = GerarTextoRelatorioResultados(formacaoResultadosAtual, sessoesResultadosAtuais);
+                await Task.Run(() => File.WriteAllText(dialog.FileName, conteudo, new System.Text.UTF8Encoding(true)));
+                await MostrarAlerta($"Relatório exportado com sucesso!\n\nArquivo:\n{dialog.FileName}", "Exportação Concluída");
+            }
+            catch (Exception ex)
+            {
+                await MostrarAlerta($"Erro ao exportar arquivo .txt.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private async void BtnExportarResultadosCsv_Click(object sender, RoutedEventArgs e)
+        {
+            if (formacaoResultadosAtual == null || sessoesResultadosAtuais.Count == 0)
+            {
+                await MostrarAlerta("Não há nenhuma sessão jogada nesta formação para exportar.", "Aviso");
+                return;
+            }
+
+            string nomeSugerido = SanitizarNomeArquivo($"JPR_Notas_{formacaoResultadosAtual.Codigo}_Turma_{formacaoResultadosAtual.NomeTurma}") + ".csv";
+            var dialog = new SaveFileDialog
+            {
+                Title = "Exportar Planilha de Notas Individuais (.csv)",
+                Filter = "Planilha CSV (*.csv)|*.csv",
+                FileName = nomeSugerido
+            };
+
+            if (dialog.ShowDialog() != true) return;
+
+            try
+            {
+                string conteudo = GerarCsvResultados(formacaoResultadosAtual, sessoesResultadosAtuais);
+                await Task.Run(() => File.WriteAllText(dialog.FileName, conteudo, new System.Text.UTF8Encoding(true)));
+                await MostrarAlerta($"Planilha CSV exportada com sucesso!\n\nArquivo:\n{dialog.FileName}", "Exportação Concluída");
+            }
+            catch (Exception ex)
+            {
+                await MostrarAlerta($"Erro ao exportar arquivo .csv.\n\nDetalhe: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
     }

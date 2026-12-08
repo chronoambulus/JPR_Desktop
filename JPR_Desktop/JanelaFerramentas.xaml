@@ -30,7 +30,17 @@
             </Grid>
 
             <!-- Botões das Ferramentas -->
+
             <StackPanel Margin="15">
+                
+                <Button Click="BtnAbrirChamada_Click" Background="#D8261D" Foreground="White" BorderThickness="0" Padding="15,12" Margin="0,0,0,10" FontSize="16" Cursor="Hand" Style="{x:Null}">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path Data="M19,3H14.82C14.4,1.84 13.3,1 12,1C10.7,1 9.6,1.84 9.18,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M12,3A1,1 0 0,1 13,4A1,1 0 0,1 12,5A1,1 0 0,1 11,4A1,1 0 0,1 12,3M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9L10,17Z"
+                              Fill="White" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="CHAMADA / FALTAS" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                
                 <Button Click="BtnAbrirTemporizador_Click" Background="#0094D9" Foreground="White" BorderThickness="0" Padding="15,12" Margin="0,0,0,10" FontSize="16" Cursor="Hand" Style="{x:Null}">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Path Data="{StaticResource IconeTemporizador}" Fill="White" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -44,6 +54,15 @@
                         <TextBlock Text="MESA DE SOM" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+
+                <Button Click="BtnAbrirRoleta_Click" Background="#0094D9" Foreground="White" BorderThickness="0" Padding="15,12" Margin="0,10,0,0" FontSize="16" Cursor="Hand" Style="{x:Null}">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 19.93,11H14.82A3,3 0 0,0 13,9.18V4.07C12.67,4.03 12.34,4 12,4M11,4.07V9.18A3,3 0 0,0 9.18,11H4.07A8,8 0 0,1 11,4.07M4.07,13H9.18A3,3 0 0,0 11,14.82V19.93A8,8 0 0,1 4.07,13M13,19.93V14.82A3,3 0 0,0 14.82,13H19.93A8,8 0 0,1 13,19.93M12,10.5A1.5,1.5 0 0,1 13.5,12A1.5,1.5 0 0,1 12,13.5A1.5,1.5 0 0,1 10.5,12A1.5,1.5 0 0,1 12,10.5Z"
+                              Fill="White" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock Text="ROLETA DE SORTEIO" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
             </StackPanel>
         </StackPanel>
     </Border>

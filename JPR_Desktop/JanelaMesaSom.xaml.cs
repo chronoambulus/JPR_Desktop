@@ -21,7 +21,6 @@ namespace JPR_Desktop
 
         private readonly MediaPlayer player = new MediaPlayer();
         private double volumeMesaSom = 1.0;
-        private readonly Action<int>? onTocarEfeitoComDucking;
         private readonly Action<bool>? onAlterarDucking;
         private bool duckingAtivo = false;
         private readonly string pastaMesaSom;

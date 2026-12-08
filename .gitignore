@@ -362,3 +362,7 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 Output_Instalador/
+
+# Snapshots locais para o NotebookLM
+JPR_Desktop_Codigo_*.txt
+Gerar_Snapshot_JPR.bat

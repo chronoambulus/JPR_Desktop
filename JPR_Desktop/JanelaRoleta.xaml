@@ -1,0 +1,257 @@
+﻿<Window x:Class="JPR_Desktop.JanelaRoleta"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Roleta de Sorteio"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        Width="980"
+        Height="660"
+        MinWidth="680"
+        MinHeight="500"
+        Topmost="True"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#F5F5F5"
+        Loaded="Window_Loaded"
+        StateChanged="Window_StateChanged"
+        LocationChanged="Window_BoundsChanged"
+        SizeChanged="Window_BoundsChanged"
+        TextElement.FontFamily="/Midias/#Philosopher"
+        TextElement.FontWeight="Bold"
+        RenderOptions.ClearTypeHint="Enabled">
+
+    <!-- Permite redimensionar arrastando qualquer borda/canto mantendo o visual sem barra do Windows -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/>
+    </WindowChrome.WindowChrome>
+
+    <Border x:Name="BordaJanelaRoleta" BorderBrush="#006EA1" BorderThickness="3" Background="#F5F5F5">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Barra de título arrastável (duplo clique maximiza/restaura) -->
+            <Grid Grid.Row="0" Background="#006EA1" MouseLeftButtonDown="BarraTitulo_MouseLeftButtonDown" Cursor="SizeAll">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,8">
+                    <Path Data="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 19.93,11H14.82A3,3 0 0,0 13,9.18V4.07C12.67,4.03 12.34,4 12,4M11,4.07V9.18A3,3 0 0,0 9.18,11H4.07A8,8 0 0,1 11,4.07M4.07,13H9.18A3,3 0 0,0 11,14.82V19.93A8,8 0 0,1 4.07,13M13,19.93V14.82A3,3 0 0,0 14.82,13H19.93A8,8 0 0,1 13,19.93M12,10.5A1.5,1.5 0 0,1 13.5,12A1.5,1.5 0 0,1 12,13.5A1.5,1.5 0 0,1 10.5,12A1.5,1.5 0 0,1 12,10.5Z"
+                          Fill="White" Width="17" Height="17" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="ROLETA DE SORTEIO" Foreground="White" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <Button Grid.Column="1" x:Name="BtnModoProjecao" Content="MODO PROJEÇÃO" Click="BtnModoProjecao_Click"
+                        Background="#0094D9" Foreground="White" BorderThickness="0" Padding="12,0" Height="34"
+                        FontSize="12" Cursor="Hand" Margin="0,0,2,0" Style="{x:Null}"
+                        ToolTip="Oculta ou exibe o painel lateral de edição"/>
+
+                <Button Grid.Column="2" x:Name="BtnMaximizarRestaurar" Content="▢" Click="BtnMaximizarRestaurar_Click"
+                        Background="#333333" Foreground="White" BorderThickness="0" Width="36" Height="34"
+                        FontSize="15" Cursor="Hand" Margin="0,0,2,0" Style="{x:Null}"
+                        ToolTip="Maximizar / Restaurar janela"/>
+
+                <Button Grid.Column="3" Content="✕" Click="BtnFechar_Click" Background="#D8261D" Foreground="White"
+                        BorderThickness="0" Width="36" Height="34" FontSize="15" Cursor="Hand" Style="{x:Null}"
+                        ToolTip="Fechar roleta"/>
+            </Grid>
+
+            <!-- Área de Conteúdo + Overlay do Sorteado + Confete -->
+            <Grid Grid.Row="1">
+                <!-- Corpo Principal -->
+                <Grid Margin="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- COLUNA ESQUERDA: Roda elástica (cresce/diminui) + Botão Girar fixo -->
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Viewbox faz SOMENTE a roleta (e os textos dela) escalar com nitidez -->
+                        <Viewbox Grid.Row="0" Stretch="Uniform" Margin="0,0,0,12">
+                            <Grid Width="450" Height="430">
+                                <!-- Canvas da Roda (gira e aceita clique em qualquer fatia) -->
+                                <Canvas x:Name="CanvasRoleta" Width="410" Height="410" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Margin="10,0,0,0" Background="Transparent" Cursor="Hand"
+                                        MouseLeftButtonUp="CanvasRoleta_MouseLeftButtonUp">
+                                    <Canvas.RenderTransform>
+                                        <RotateTransform x:Name="RotacaoRoleta" Angle="0" CenterX="205" CenterY="205"/>
+                                    </Canvas.RenderTransform>
+                                </Canvas>
+
+                                <!-- Botão Central (Cubo da Roleta) -->
+                                <Button x:Name="BtnCentroGirar" Click="BtnGirar_Click"
+                                        Width="74" Height="74" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="178,0,0,0"
+                                        Cursor="Hand" BorderThickness="0" Background="Transparent" Style="{x:Null}"
+                                        ToolTip="Clique para girar a roleta">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Grid>
+                                                <Ellipse Fill="#333333" Stroke="White" StrokeThickness="4"/>
+                                                <TextBlock Text="GIRAR" Foreground="White" FontSize="14" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+
+                                <!-- Ponteiro lateral (3 horas) com leve balanço ao bater nos pinos -->
+                                <Polygon x:Name="PonteiroRoleta"
+                                         Points="0,18 36,0 36,36"
+                                         Fill="#D8261D" Stroke="White" StrokeThickness="3"
+                                         HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,2,0"
+                                         RenderTransformOrigin="0.9,0.5">
+                                    <Polygon.RenderTransform>
+                                        <RotateTransform x:Name="RotacaoPonteiro" Angle="0"/>
+                                    </Polygon.RenderTransform>
+                                </Polygon>
+                            </Grid>
+                        </Viewbox>
+
+                        <!-- Botão Principal de Giro (tamanho fixo) -->
+                        <Button Grid.Row="1" x:Name="BtnGirar" Content="GIRAR ROLETA" Click="BtnGirar_Click"
+                                Width="320" HorizontalAlignment="Center" Padding="0,12" FontSize="18"
+                                Foreground="White" Background="#006EA1" BorderThickness="0" Cursor="Hand" Style="{x:Null}"/>
+                    </Grid>
+
+                    <!-- COLUNA DIREITA: Painel de Itens (largura fixa de 300px) -->
+                    <Border x:Name="PainelLateralEdicao" Grid.Column="1" Background="White" BorderBrush="#0094D9"
+                            BorderThickness="5,0,0,0" Width="300" Padding="12" Margin="16,0,0,0" VerticalAlignment="Stretch">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Atalho 1: Carregar 4 Equipes da Partida -->
+                            <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                                <TextBlock Text="CARREGAMENTO RÁPIDO" FontSize="13" Foreground="#006EA1" Margin="0,0,0,6"/>
+                                <Button x:Name="BtnCarregarEquipes" Content="CARREGAR 4 EQUIPES ATUAIS" Click="BtnCarregarEquipes_Click"
+                                        Background="#0094D9" Foreground="White" BorderThickness="0" Padding="10,8"
+                                        FontSize="13" Cursor="Hand" Style="{x:Null}"
+                                        ToolTip="Carrega os nomes e as cores das 4 equipes da partida atual"/>
+                            </StackPanel>
+
+                            <!-- Atalho 2: Carregar Alunos de uma Turma -->
+                            <Grid Grid.Row="1" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ComboBox x:Name="ComboTurmasRoleta" Grid.Column="0" FontSize="13" Padding="6,5"
+                                          DisplayMemberPath="Nome" Margin="0,0,6,0" VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="1" Content="TURMA" Click="BtnCarregarTurma_Click"
+                                        Background="#333333" Foreground="White" BorderThickness="0" Padding="12,7"
+                                        FontSize="12" Cursor="Hand" Style="{x:Null}"
+                                        ToolTip="Carrega os alunos da turma selecionada"/>
+                            </Grid>
+
+                            <!-- Cabeçalho da Lista Livre -->
+                            <Grid Grid.Row="2" Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="ITENS (1 POR LINHA)" FontSize="13" Foreground="#006EA1" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" x:Name="TxtContadorItens" Text="0 itens" FontSize="12" Foreground="#666666" VerticalAlignment="Center"/>
+                            </Grid>
+
+                            <!-- Caixa de Texto dos Itens -->
+                            <TextBox Grid.Row="3" x:Name="TxtItensRoleta" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                     TextWrapping="NoWrap" FontSize="14" FontWeight="Normal" Padding="8"
+                                     BorderBrush="#CCCCCC" BorderThickness="1"
+                                     TextChanged="TxtItensRoleta_TextChanged"/>
+
+                            <!-- Opção de remoção automática -->
+                            <CheckBox Grid.Row="4" x:Name="CheckRemoverAutomatico" Content="Remover sorteado automaticamente"
+                                      FontSize="12" Foreground="#333333" Margin="0,10,0,10" Cursor="Hand"
+                                      VerticalContentAlignment="Center"/>
+
+                            <!-- Botões de Ação da Lista -->
+                            <UniformGrid Grid.Row="5" Columns="3">
+                                <Button Content="EMBARALHAR" Click="BtnEmbaralhar_Click" Background="#006EA1" Foreground="White"
+                                        BorderThickness="0" Padding="4,8" Margin="0,0,4,0" FontSize="11" Cursor="Hand" Style="{x:Null}"/>
+                                <Button x:Name="BtnRestaurarRemovidos" Content="RESTAURAR" Click="BtnRestaurarRemovidos_Click"
+                                        Background="#333333" Foreground="White" BorderThickness="0" Padding="4,8"
+                                        Margin="2,0,2,0" FontSize="11" Cursor="Hand" Style="{x:Null}"
+                                        ToolTip="Devolve os itens removidos nesta sessão"/>
+                                <Button Content="LIMPAR" Click="BtnLimparItens_Click" Background="#D8261D" Foreground="White"
+                                        BorderThickness="0" Padding="4,8" Margin="4,0,0,0" FontSize="11" Cursor="Hand" Style="{x:Null}"/>
+                            </UniformGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- OVERLAY DO RESULTADO (#80000000 com janelinha central + barra na cor sorteada + confete) -->
+                <Grid x:Name="OverlayResultadoRoleta" Visibility="Collapsed" Panel.ZIndex="100" Background="#80000000">
+                    <!-- Janelinha central do resultado -->
+                    <Border x:Name="BordaCardResultado"
+                            Background="White"
+                            BorderBrush="#006EA1"
+                            BorderThickness="0,8,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            MinWidth="560"
+                            MaxWidth="780"
+                            Margin="32"
+                            Padding="28,22">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtOverlayRotulo" Text="RESULTADO DO SORTEIO:" FontSize="16"
+                                       Foreground="#006EA1" Margin="0,0,0,12"/>
+
+                            <!-- Barra de destaque na cor exata da fatia sorteada -->
+                            <Border x:Name="BordaCorResultado" Background="#006EA1" Padding="24,20" Margin="0,0,0,18">
+                                <TextBlock x:Name="TxtOverlayNomeSorteado" Text="ITEM SORTEADO"
+                                           FontSize="44" Foreground="White" TextAlignment="Center"
+                                           TextWrapping="Wrap"/>
+                            </Border>
+
+                            <!-- Rodapé fixo: aviso à esquerda + botões à direita (não altera o tamanho da janelinha) -->
+                            <Grid MinHeight="44">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0" x:Name="TxtOverlayAvisoRemovido"
+                                           Text="Item removido da roleta."
+                                           FontSize="14" Foreground="#555555"
+                                           VerticalAlignment="Center" Margin="0,0,16,0"
+                                           Visibility="Collapsed"/>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button x:Name="BtnOverlayRemover" Content="REMOVER"
+                                            Click="BtnOverlayRemover_Click"
+                                            Background="#D8261D" Foreground="White" BorderThickness="0"
+                                            Padding="24,12" Margin="0,0,10,0" FontSize="15" Cursor="Hand" Style="{x:Null}"/>
+
+                                    <Button x:Name="BtnOverlayVoltar" Content="VOLTAR" Click="BtnOverlayVoltar_Click"
+                                            Background="#333333" Foreground="White" BorderThickness="0"
+                                            Padding="26,12" FontSize="15" Cursor="Hand" Style="{x:Null}"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Camada de Confetes e Purpurina à frente do resultado (não bloqueia cliques) -->
+                    <Canvas x:Name="CanvasConfete" IsHitTestVisible="False" ClipToBounds="True" Panel.ZIndex="200"/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

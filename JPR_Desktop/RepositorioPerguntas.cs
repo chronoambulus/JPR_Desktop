@@ -167,7 +167,7 @@ namespace JPR_Desktop
                     using (var cmdCheck = new SqliteCommand(queryCheck, connection))
                     {
                         cmdCheck.Parameters.AddWithValue("@enunciado", p.Enunciado);
-                        long qtd = (long)cmdCheck.ExecuteScalar();
+                        long qtd = Convert.ToInt64(cmdCheck.ExecuteScalar() ?? 0);
 
                         if (qtd > 0)
                         {

@@ -1,6 +1,6 @@
 # JPR Desktop — Jogo de Perguntas e Respostas
 
-![Versão](https://img.shields.io/badge/versão-1.0.0-006EA1?style=for-the-badge)
+![Versão](https://img.shields.io/badge/versão-1.1.0-006EA1?style=for-the-badge)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows%2010%2F11%20(x64)-0094D9?style=for-the-badge)
 ![Tecnologia](https://img.shields.io/badge/.NET-10%20WPF-512BD4?style=for-the-badge)
 ![Licença](https://img.shields.io/badge/licença-MIT-27ae60?style=for-the-badge)
@@ -12,7 +12,7 @@
 ## Baixar e Instalar
 
 1. Acesse a página oficial de **[Releases](https://github.com/chronoambulus/JPR_Desktop/releases/latest)**.
-2. Na seção **Assets**, baixe o instalador **`JPR_Desktop_Setup_v1.0.0.exe`**.
+2. Na seção **Assets**, baixe o instalador **`JPR_Desktop_Setup_v1.1.0.exe`**.
 3. Execute o arquivo e siga as instruções na tela.
 
 > **Requisitos:** Windows 10 ou 11 (64 bits). O instalador já inclui todas as dependências necessárias (não precisa instalar o .NET separadamente) e **não exige permissão de administrador** — ideal para computadores escolares.

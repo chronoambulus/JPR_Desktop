@@ -62,7 +62,7 @@ namespace JPR_Desktop
                     {
                         cmd.Parameters.AddWithValue("@chave", chave);
                         var resultado = cmd.ExecuteScalar();
-                        return resultado != null ? resultado.ToString() : valorPadrao;
+                        return resultado?.ToString() ?? valorPadrao;
                     }
                 }
             }

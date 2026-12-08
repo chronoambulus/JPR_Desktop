@@ -1,6 +1,6 @@
 ; Script do Instalador — JPR Desktop
 #define MyAppName "JPR Desktop"
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Prof. Fausto Henrique Moraes Vieira da Silva"
 #define MyAppURL "https://matematica-ivosilveira.blogspot.com"
 #define MyAppExeName "JPR_Desktop.exe"
@@ -37,7 +37,9 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "{#PastaPublicacao}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+//Source: "{#PastaPublicacao}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PastaPublicacao}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PastaPublicacao}\Midias\*"; DestDir: "{app}\Midias"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Jogo de Perguntas e Respostas - Matemática Ivo Silveira"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"

@@ -12,6 +12,8 @@
 AppId={{8F3B7A2C-4D9E-4B1F-9A6C-2E5D8C1F0A94}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+UninstallDisplayName=Jogo de Perguntas e Respostas - Matemática Ivo Silveira (JPR Desktop v{#MyAppVersion})
+UninstallDisplayIcon={app}\{#MyAppExeName}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
